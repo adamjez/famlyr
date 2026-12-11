@@ -32,6 +32,9 @@
     let lastPointerX = 0;
     let lastPointerY = 0;
     let currentLOD: LODLevel = 3;
+    let isLayoutUpdating = $state(false);
+    let layoutRecalculationPending = false;
+    let forcePendingRecalculation = false;
     const COARSE_FULL_TREE_LIMIT = 1_000;
 
     function findViewportCenterNodeId(layout: TreeLayout, x: number, y: number, zoom: number): string | null {
@@ -56,58 +59,81 @@
         return closestId;
     }
 
-    function recalculateLayout(newExpandedFamilyIds?: Set<string>, forceRecalc = false) {
-        const currentTree = treeViewState.tree;
-        const focusId = treeViewState.focusedPersonId;
-        const expandedIds = newExpandedFamilyIds ?? treeViewState.expandedFamilyIds;
-        const currentGraphIndex = graphIndex;
-        const newLOD = getLODLevel(treeViewState.viewport.zoom);
-
-        if (!currentTree || !renderer || !currentGraphIndex) {
+    async function recalculateLayout(newExpandedFamilyIds?: Set<string>, forceRecalc = false) {
+        if (!treeViewState.tree || !renderer || !graphIndex) {
             return;
         }
 
-        // Only recalculate if LOD changed or forced
+        const newLOD = getLODLevel(treeViewState.viewport.zoom);
         if (newLOD !== currentLOD || forceRecalc || newExpandedFamilyIds) {
-            const nextIsCompactOverview = !focusId
-                && currentTree.persons.length > COARSE_FULL_TREE_LIMIT
-                && newLOD === 1;
-            const viewport = treeViewState.viewport;
-            const anchorId = newLOD !== currentLOD && treeViewState.layout
-                ? untrack(() => findViewportCenterNodeId(
-                    treeViewState.layout!,
-                    viewport.x,
-                    viewport.y,
-                    viewport.zoom
-                ))
-                : null;
-            currentLOD = newLOD;
+            forcePendingRecalculation ||= forceRecalc || !!newExpandedFamilyIds;
+            if (layoutRecalculationPending) return;
 
-            const layout = untrack(() => {
-                const calculatedLayout = calculateLayout(currentTree, focusId, {
-                    expandedFamilyIds: expandedIds,
-                    descendantsOnly: treeViewState.focusedPersonDescendantsOnly,
-                    lod: currentLOD,
-                    graphIndex: currentGraphIndex
+            layoutRecalculationPending = true;
+            isLayoutUpdating = true;
+            try {
+                await new Promise<void>(resolve => {
+                    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
                 });
-                return nextIsCompactOverview
-                    ? createTreeOverviewLayout(calculatedLayout)
-                    : calculatedLayout;
-            });
 
-            treeViewState.setLayout(layout);
-            const anchor = anchorId ? layout.nodes.get(anchorId) : null;
-            if (anchor?.isVisible) {
-                treeViewState.setViewport({
-                    x: -(anchor.position.x + anchor.width / 2) * viewport.zoom,
-                    y: -(anchor.position.y + anchor.height / 2) * viewport.zoom
-                });
+                const currentTree = treeViewState.tree;
+                const focusId = treeViewState.focusedPersonId;
+                const expandedIds = treeViewState.expandedFamilyIds;
+                const currentGraphIndex = graphIndex;
+                const currentRenderer = renderer;
+                const latestLOD = getLODLevel(treeViewState.viewport.zoom);
+                const shouldForceRecalculation = forcePendingRecalculation;
+                forcePendingRecalculation = false;
+
+                if (!currentTree || !currentRenderer || !currentGraphIndex) return;
+
+                if (latestLOD !== currentLOD || shouldForceRecalculation) {
+                    const nextIsCompactOverview = !focusId
+                        && currentTree.persons.length > COARSE_FULL_TREE_LIMIT
+                        && latestLOD === 1;
+                    const viewport = treeViewState.viewport;
+                    const anchorId = latestLOD !== currentLOD && treeViewState.layout
+                        ? untrack(() => findViewportCenterNodeId(
+                            treeViewState.layout!,
+                            viewport.x,
+                            viewport.y,
+                            viewport.zoom
+                        ))
+                        : null;
+                    currentLOD = latestLOD;
+
+                    const layout = untrack(() => {
+                        const calculatedLayout = calculateLayout(currentTree, focusId, {
+                            descendantsOnly: treeViewState.focusedPersonDescendantsOnly,
+                            expandedFamilyIds: expandedIds,
+                            lod: currentLOD,
+                            graphIndex: currentGraphIndex
+                        });
+                        return nextIsCompactOverview
+                            ? createTreeOverviewLayout(calculatedLayout)
+                            : calculatedLayout;
+                    });
+
+                    treeViewState.setLayout(layout);
+                    const anchor = anchorId ? layout.nodes.get(anchorId) : null;
+                    if (anchor?.isVisible) {
+                        treeViewState.setViewport({
+                            x: -(anchor.position.x + anchor.width / 2) * viewport.zoom,
+                            y: -(anchor.position.y + anchor.height / 2) * viewport.zoom
+                        });
+                    }
+                    currentRenderer.setLOD(currentLOD);
+                    currentRenderer.render(layout, treeViewState.viewport);
+                } else {
+                    currentRenderer.updateViewport(treeViewState.viewport);
+                }
+            } finally {
+                layoutRecalculationPending = false;
+                isLayoutUpdating = false;
             }
-            renderer.setLOD(currentLOD);
-            renderer.render(layout, treeViewState.viewport);
+        } else {
+            renderer.updateViewport(treeViewState.viewport);
         }
-
-        renderer.updateViewport(treeViewState.viewport);
     }
 
     function handleFoldToggle(familyId: string) {
@@ -378,6 +404,7 @@
 <div
     bind:this={containerElement}
     class="tree-canvas-container"
+    aria-busy={isLayoutUpdating}
     onpointerdown={handlePointerDown}
     onpointermove={handlePointerMove}
     onpointerup={handlePointerUp}
@@ -388,6 +415,12 @@
     role="application"
     aria-label="Family tree viewer"
 >
+    {#if isLayoutUpdating}
+        <div class="tree-loading" role="status" aria-live="polite">
+            <span class="tree-loading-spinner" aria-hidden="true"></span>
+            <span>Updating tree…</span>
+        </div>
+    {/if}
     <canvas
         bind:this={canvasElement}
         onwheel={handleWheel}
@@ -417,5 +450,37 @@
         display: block;
         width: 100%;
         height: 100%;
+    }
+
+    .tree-loading {
+        position: absolute;
+        z-index: 1;
+        top: 16px;
+        left: 50%;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border-radius: 999px;
+        background: rgb(255 255 255 / 92%);
+        box-shadow: 0 2px 8px rgb(0 0 0 / 16%);
+        color: #333;
+        font-size: 0.875rem;
+        transform: translateX(-50%);
+    }
+
+    .tree-loading-spinner {
+        width: 14px;
+        height: 14px;
+        border: 2px solid #d1d5db;
+        border-top-color: #4a90d9;
+        border-radius: 50%;
+        animation: tree-loading-spin 0.8s linear infinite;
+    }
+
+    @keyframes tree-loading-spin {
+        to {
+            transform: rotate(360deg);
+        }
     }
 </style>
