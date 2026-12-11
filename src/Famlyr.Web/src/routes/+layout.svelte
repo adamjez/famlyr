@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { page } from '$app/stores';
     import '../app.css';
     import Toast from '$lib/components/Toast.svelte';
     import { getLocale, setLocale, t, type Locale } from '$lib/i18n.svelte';
@@ -68,7 +69,10 @@
         </nav>
     </header>
 
-    <main class="mx-auto max-w-7xl px-6 py-12 lg:px-8">
+    <main
+        class="mx-auto max-w-7xl px-6 py-12 lg:px-8"
+        class:tree-view-main={$page.url.pathname.startsWith('/tree/')}
+    >
         {@render children()}
     </main>
 </div>
@@ -76,6 +80,12 @@
 <Toast />
 
 <style>
+    :global(main.tree-view-main) {
+        max-width: none;
+        height: calc(100dvh - 4rem);
+        padding: 1rem clamp(1rem, 3vw, 3rem);
+    }
+
     .language-menu {
         position: relative;
         color: var(--color-neutral-700);

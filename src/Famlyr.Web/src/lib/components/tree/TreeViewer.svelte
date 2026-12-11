@@ -188,7 +188,9 @@
     .tree-viewer {
         position: relative;
         width: 100%;
-        height: 600px;
+        height: auto;
+        min-height: 28rem;
+        flex: 1;
         border-radius: 0.75rem;
         overflow: hidden;
         border: 1px solid var(--color-neutral-200);
@@ -196,7 +198,7 @@
     }
 
     .tree-viewer:fullscreen {
-        height: 100vh;
+        height: 100dvh;
         width: 100vw;
         border-radius: 0;
         border: none;

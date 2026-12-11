@@ -23,7 +23,7 @@
     <title>{data.tree.name} - {t('familyTrees')} | Famlyr</title>
 </svelte:head>
 
-<div class="space-y-6">
+<div class="tree-page">
     <!-- Breadcrumb -->
     <nav class="flex items-center gap-2 text-sm text-neutral-500">
         <a href="/" class="hover:text-primary-600 transition-colors">{t('familyTrees')}</a>
@@ -53,11 +53,20 @@
 </div>
 
 <style>
+    .tree-page {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        height: 100%;
+        min-height: 32rem;
+    }
+
     .tree-loading {
         display: flex;
         align-items: center;
         justify-content: center;
-        height: 600px;
+        flex: 1;
+        min-height: 28rem;
         background-color: var(--color-neutral-50);
         border: 1px solid var(--color-neutral-200);
         border-radius: 0.75rem;
