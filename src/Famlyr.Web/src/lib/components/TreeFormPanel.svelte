@@ -13,10 +13,16 @@
 
     const isEditMode = $derived(!!tree);
 
-    let name = $state(tree?.name ?? '');
-    let description = $state(tree?.description ?? '');
+    let name = $state('');
+    let description = $state('');
     let isSubmitting = $state(false);
     let error = $state<string | null>(null);
+
+    $effect(() => {
+        name = tree?.name ?? '';
+        description = tree?.description ?? '';
+        error = null;
+    });
 
     function handleKeydown(event: KeyboardEvent) {
         if (event.key === 'Escape') {

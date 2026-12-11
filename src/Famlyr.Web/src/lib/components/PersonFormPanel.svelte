@@ -14,19 +14,32 @@
 
     const isEditMode = $derived(!!person);
 
-    let firstName = $state(person?.firstName ?? '');
-    let lastName = $state(person?.lastName ?? '');
-    let birthName = $state(person?.birthName ?? '');
-    let gender = $state(person?.gender ?? 'Unknown');
-    let birthDate = $state(person?.birthDate ?? '');
-    let deathDate = $state(person?.deathDate ?? '');
-    let notes = $state(person?.notes ?? '');
-    let existingPhotos = $state<PersonPhotoModel[]>(person?.photos ?? []);
+    let firstName = $state('');
+    let lastName = $state('');
+    let birthName = $state('');
+    let gender = $state('Unknown');
+    let birthDate = $state('');
+    let deathDate = $state('');
+    let notes = $state('');
+    let existingPhotos = $state<PersonPhotoModel[]>([]);
     let newPhotos = $state<File[]>([]);
     let isSubmitting = $state(false);
     let error = $state<string | null>(null);
 
     const genderOptions = ['Male', 'Female', 'Other', 'Unknown'];
+
+    $effect(() => {
+        firstName = person?.firstName ?? '';
+        lastName = person?.lastName ?? '';
+        birthName = person?.birthName ?? '';
+        gender = person?.gender ?? 'Unknown';
+        birthDate = person?.birthDate ?? '';
+        deathDate = person?.deathDate ?? '';
+        notes = person?.notes ?? '';
+        existingPhotos = person?.photos ?? [];
+        newPhotos = [];
+        error = null;
+    });
 
     function handleKeydown(event: KeyboardEvent) {
         if (event.key === 'Escape') {
