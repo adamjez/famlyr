@@ -272,6 +272,11 @@ function createTreeViewState() {
         },
 
         fitToScreen() {
+            if (animationFrameId !== null) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+
             fitZoom = calculateFitZoom();
             const position = calculateFitPosition(fitZoom);
             viewport = { ...viewport, x: position.x, y: position.y, zoom: fitZoom };

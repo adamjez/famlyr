@@ -27,6 +27,7 @@
     let renderer: TreeRenderer | null = null;
     let graphIndex: TreeGraphIndex | null = null;
     let resizeObserver: ResizeObserver | null = null;
+    let hasObservedInitialSize = false;
 
     let isDragging = false;
     let lastPointerX = 0;
@@ -238,8 +239,15 @@
             const entry = entries[0];
             if (entry) {
                 const { width, height } = entry.contentRect;
+                if (width <= 0 || height <= 0) return;
+
                 treeViewState.setViewport({ width, height });
                 renderer?.resize(width, height);
+                if (!hasObservedInitialSize) {
+                    hasObservedInitialSize = true;
+                    treeViewState.fitToScreen();
+                    treeViewState.zoomToFocusedPerson();
+                }
                 renderer?.updateViewport(treeViewState.viewport);
             }
         });
