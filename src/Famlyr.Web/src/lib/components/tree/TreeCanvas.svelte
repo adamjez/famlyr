@@ -83,6 +83,8 @@
                 const currentGraphIndex = graphIndex;
                 const currentRenderer = renderer;
                 const latestLOD = getLODLevel(treeViewState.viewport.zoom);
+                const lodChanged = latestLOD !== currentLOD;
+                const preserveViewport = treeViewState.hasViewportInteraction;
                 const shouldForceRecalculation = forcePendingRecalculation;
                 forcePendingRecalculation = false;
 
@@ -93,7 +95,7 @@
                         && currentTree.persons.length > COARSE_FULL_TREE_LIMIT
                         && latestLOD === 1;
                     const viewport = treeViewState.viewport;
-                    const anchorId = latestLOD !== currentLOD && treeViewState.layout
+                    const anchorId = lodChanged && preserveViewport && treeViewState.layout
                         ? untrack(() => findViewportCenterNodeId(
                             treeViewState.layout!,
                             viewport.x,
@@ -117,7 +119,10 @@
 
                     treeViewState.setLayout(layout);
                     const anchor = anchorId ? layout.nodes.get(anchorId) : null;
-                    if (anchor?.isVisible) {
+                    if (lodChanged && !preserveViewport) {
+                        treeViewState.fitToScreen();
+                        treeViewState.zoomToFocusedPerson();
+                    } else if (anchor?.isVisible) {
                         treeViewState.setViewport({
                             x: -(anchor.position.x + anchor.width / 2) * viewport.zoom,
                             y: -(anchor.position.y + anchor.height / 2) * viewport.zoom

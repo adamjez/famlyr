@@ -210,6 +210,7 @@ function createTreeViewState() {
         get selectedNode() { return selectedNode; },
         get fitZoom() { return fitZoom; },
         get expandedFamilyIds() { return expandedFamilyIds; },
+        get hasViewportInteraction() { return hasViewportInteraction; },
         get focusedPersonDescendantsOnly() { return focusedPersonDescendantsOnly; },
 
         setTree(newTree: FamilyTreeModel) {
