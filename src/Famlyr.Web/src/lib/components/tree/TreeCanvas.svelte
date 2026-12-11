@@ -161,26 +161,28 @@
         treeViewState.setViewport({ width, height });
         graphIndex = createTreeGraphIndex(tree);
 
-        // Only set focus if explicitly provided via URL parameter
-        if (initialFocusPersonId) {
-            treeViewState.setFocusPerson(initialFocusPersonId);
-        }
+        const focusPersonId = initialFocusPersonId
+            && tree.persons.some(person => person.id === initialFocusPersonId)
+            ? initialFocusPersonId
+            : null;
+        treeViewState.setFocusPerson(focusPersonId);
+        treeViewState.selectPerson(focusPersonId);
         treeViewState.setTree(tree);
 
         // Calculate initial layout (focusId may be null to show all persons)
-        const focusLineageIds = initialFocusPersonId
-            ? getFocusLineageIds(tree, initialFocusPersonId, graphIndex)
+        const focusLineageIds = focusPersonId
+            ? getFocusLineageIds(tree, focusPersonId, graphIndex)
             : [];
         const initialExpandedSet = new Set(focusLineageIds);
         treeViewState.resetFoldState(focusLineageIds);
-        currentLOD = !initialFocusPersonId && tree.persons.length > COARSE_FULL_TREE_LIMIT
+        currentLOD = !focusPersonId && tree.persons.length > COARSE_FULL_TREE_LIMIT
             ? 1
             : getLODLevel(treeViewState.viewport.zoom);
 
-        const useCompactOverview = !initialFocusPersonId
+        const useCompactOverview = !focusPersonId
             && tree.persons.length > COARSE_FULL_TREE_LIMIT
             && currentLOD === 1;
-        let layout = calculateLayout(tree, initialFocusPersonId ?? null, {
+        let layout = calculateLayout(tree, focusPersonId, {
             expandedNodeIds: initialExpandedSet,
             lod: currentLOD,
             graphIndex
@@ -190,11 +192,12 @@
         }
         treeViewState.setLayout(layout);
         treeViewState.fitToScreen();
+        treeViewState.zoomToFocusedPerson();
 
         const fittedLOD = getLODLevel(treeViewState.viewport.zoom);
         if (fittedLOD !== currentLOD) {
             currentLOD = fittedLOD;
-            layout = calculateLayout(tree, initialFocusPersonId ?? null, {
+            layout = calculateLayout(tree, focusPersonId, {
                 expandedNodeIds: initialExpandedSet,
                 lod: currentLOD,
                 graphIndex

@@ -44,7 +44,9 @@
     </header>
 
     {#if TreeViewer}
-        <TreeViewer tree={data.tree} initialFocusPersonId={focusPersonId} />
+        {#key focusPersonId}
+            <TreeViewer tree={data.tree} initialFocusPersonId={focusPersonId} />
+        {/key}
     {:else}
         <div class="tree-loading">
             <p>{t('loadingTree')}</p>
