@@ -55,6 +55,10 @@ function createTreeViewState() {
         return Math.max(0.001, calculatedZoom);
     }
 
+    function calculateMinimumZoom(): number {
+        return Math.max(0.001, Math.min(fitZoom / 2, ZOOM_MIN));
+    }
+
     function calculateFitPosition(zoom: number): { x: number; y: number } {
         if (!layout) {
             return { x: 0, y: 0 };
@@ -170,7 +174,7 @@ function createTreeViewState() {
         const zoomY = viewport.height / groupHeight;
         const targetZoom = Math.min(zoomX, zoomY) * 0.9;
 
-        const clampedZoom = Math.max(Math.min(fitZoom, ZOOM_MIN), Math.min(ZOOM_MAX, targetZoom));
+        const clampedZoom = Math.max(calculateMinimumZoom(), Math.min(ZOOM_MAX, targetZoom));
 
         const centerNode = centerPersonId ? layout?.nodes.get(centerPersonId) : undefined;
         const centerX = centerNode
@@ -236,7 +240,7 @@ function createTreeViewState() {
         },
 
         zoom(newZoom: number, centerX?: number, centerY?: number) {
-            const minZoom = Math.min(fitZoom, ZOOM_MIN);
+            const minZoom = calculateMinimumZoom();
             const clampedZoom = Math.max(minZoom, Math.min(ZOOM_MAX, newZoom));
             const zoomRatio = clampedZoom / viewport.zoom;
 
