@@ -14,6 +14,7 @@ public class FamlyrDbContext : DbContext
     public DbSet<Person> Persons => Set<Person>();
     public DbSet<Relationship> Relationships => Set<Relationship>();
     public DbSet<PersonPhoto> PersonPhotos => Set<PersonPhoto>();
+    public DbSet<TreeRootView> TreeRootViews => Set<TreeRootView>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

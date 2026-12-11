@@ -84,7 +84,7 @@
             validationResult = {
                 success: false,
                 dryRun: true,
-                errors: [{ type: 'NETWORK_ERROR', message: 'Failed to validate import. Please try again.' }]
+                errors: [{ type: 'NETWORK_ERROR', message: t('failedValidateImport') }]
             };
         } finally {
             isValidating = false;
@@ -109,10 +109,10 @@
             if (importResult.success) {
                 step = 'complete';
             } else {
-                importError = 'Import failed. Please check the errors below.';
+                importError = t('importFailedCheckErrors');
             }
         } catch (err) {
-            importError = 'Failed to import. Please try again.';
+            importError = t('failedToImport');
         } finally {
             isImporting = false;
         }
@@ -207,8 +207,7 @@
             <div class="card">
                 <h2>{t('uploadJson')}</h2>
                 <p class="description">
-                    Upload a JSON file containing family tree data. The file should follow the
-                    Famlyr import schema with persons and relationships.
+                    {t('importJsonDescription')}
                 </p>
 
                 <FileUploader onFileLoaded={handleFileLoaded} onError={handleFileError} />
@@ -283,7 +282,7 @@
                                     <option value="">{t('selectATree')}</option>
                                     {#each existingTrees as tree}
                                         <option value={tree.id}>
-                                            {tree.name} ({tree.personCount} persons)
+                                            {tree.name} ({tree.personCount} {tree.personCount === 1 ? t('person') : t('persons')})
                                         </option>
                                     {/each}
                                 </select>
@@ -385,17 +384,19 @@
 
                 {#if importResult?.summary}
                     <p class="complete-summary">
-                        Successfully imported <strong>{importResult.summary.personsCreated} persons</strong>
-                        and <strong>{importResult.summary.relationshipsCreated} relationships</strong>.
+                        {t('successfullyImported', {
+                            persons: importResult.summary.personsCreated,
+                            relationships: importResult.summary.relationshipsCreated
+                        })}
                     </p>
                 {/if}
 
                 <div class="button-row justify-center">
                     <button class="btn btn-secondary" onclick={reset}>
-                        Import Another
+                        {t('importAnother')}
                     </button>
                     <button class="btn btn-primary" onclick={goToTree}>
-                        View Tree
+                        {t('viewTree')}
                     </button>
                 </div>
             </div>

@@ -6,6 +6,7 @@
         createTreeGraphIndex,
         createTreeOverviewLayout,
         getFamilyFoldGroupIds,
+        getDescendantIds,
         type TreeGraphIndex
     } from '$lib/services/tree/layoutEngine';
     import { treeViewState } from '$lib/stores/treeView.svelte';
@@ -85,6 +86,7 @@
             const layout = untrack(() => {
                 const calculatedLayout = calculateLayout(currentTree, focusId, {
                     expandedFamilyIds: expandedIds,
+                    descendantsOnly: treeViewState.focusedPersonDescendantsOnly,
                     lod: currentLOD,
                     graphIndex: currentGraphIndex
                 });
@@ -117,6 +119,20 @@
         treeViewState.setFocusPerson(personId);
         recalculateLayout(new Set(), true);
         treeViewState.zoomToFocusedPerson();
+    }
+
+    export function setRootPerson(personId: string) {
+        if (!graphIndex) return;
+
+        treeViewState.setFocusPerson(personId, true);
+        const descendantIds = new Set(getDescendantIds(personId, graphIndex));
+        const expandedFamilyIds = new Set(
+            getFamilyFoldGroupIds(tree, graphIndex, descendantIds)
+        );
+        treeViewState.resetFoldState(Array.from(expandedFamilyIds));
+        recalculateLayout(expandedFamilyIds, true);
+        treeViewState.fitToScreen();
+        renderer?.updateViewport(treeViewState.viewport);
     }
 
     export function toggleFold(familyId: string) {
@@ -173,6 +189,7 @@
             && currentLOD === 1;
         let layout = calculateLayout(tree, focusPersonId, {
             expandedFamilyIds: initialExpandedSet,
+            descendantsOnly: treeViewState.focusedPersonDescendantsOnly,
             lod: currentLOD,
             graphIndex
         });
@@ -188,6 +205,7 @@
             currentLOD = fittedLOD;
             layout = calculateLayout(tree, focusPersonId, {
                 expandedFamilyIds: initialExpandedSet,
+                descendantsOnly: treeViewState.focusedPersonDescendantsOnly,
                 lod: currentLOD,
                 graphIndex
             });
@@ -212,7 +230,9 @@
             const entry = entries[0];
             if (entry) {
                 const { width, height } = entry.contentRect;
-                treeViewState.setViewport({ width, height });
+                if (width <= 0 || height <= 0) return;
+
+                treeViewState.resizeViewport(width, height);
                 renderer?.resize(width, height);
                 renderer?.updateViewport(treeViewState.viewport);
             }

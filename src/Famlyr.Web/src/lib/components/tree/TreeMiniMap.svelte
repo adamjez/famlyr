@@ -1,5 +1,6 @@
 <script lang="ts">
     import { treeViewState } from '$lib/stores/treeView.svelte';
+    import { t } from '$lib/i18n.svelte';
 
     interface Props {
         onClose: () => void;
@@ -99,10 +100,10 @@
     }
 </script>
 
-<aside class="mini-map" class:mini-map-mobile-open={mobileOpen} aria-label="Tree overview">
+<aside class="mini-map" class:mini-map-mobile-open={mobileOpen} aria-label={t('treeOverview')}>
     <div class="mini-map-header">
-        <span>Overview</span>
-        <button type="button" class="close-button" aria-label="Hide mini-map" onclick={onClose}>
+        <span>{t('overview')}</span>
+        <button type="button" class="close-button" aria-label={t('hideMiniMap')} onclick={onClose}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <line x1="18" y1="6" x2="6" y2="18"></line>
                 <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -117,7 +118,7 @@
             viewBox={`${bounds.minX} ${bounds.minY} ${bounds.width} ${bounds.height}`}
             role="button"
             tabindex="0"
-            aria-label="Navigate to a tree location"
+            aria-label={t('navigateToTreeLocation')}
             onclick={handleNavigate}
             onkeydown={handleKeyboardNavigate}
         >
@@ -154,7 +155,7 @@
             {/if}
         </svg>
     {:else}
-        <div class="empty-map">Tree overview unavailable</div>
+        <div class="empty-map">{t('treeOverviewUnavailable')}</div>
     {/if}
 </aside>
 

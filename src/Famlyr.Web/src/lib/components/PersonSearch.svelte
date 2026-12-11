@@ -1,6 +1,7 @@
 <script lang="ts">
     import type { PersonSearchResultModel } from '$lib/types/api';
     import { searchPersons } from '$lib/api/persons';
+    import { t } from '$lib/i18n.svelte';
 
     interface Props {
         treeId: string;
@@ -9,7 +10,8 @@
         placeholder?: string;
     }
 
-    let { treeId, excludePersonId, onSelect, placeholder = 'Search for person...' }: Props = $props();
+    let { treeId, excludePersonId, onSelect, placeholder }: Props = $props();
+    const searchPlaceholder = $derived(placeholder ?? t('searchForPerson'));
 
     let query = $state('');
     let results = $state<PersonSearchResultModel[]>([]);
@@ -18,7 +20,7 @@
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
     function formatName(person: PersonSearchResultModel): string {
-        const first = person.firstName ?? 'Unknown';
+        const first = person.firstName ?? t('unknown');
         const last = person.lastName ?? '';
         return `${first} ${last}`.trim();
     }
@@ -86,16 +88,16 @@
         oninput={handleInput}
         onblur={handleBlur}
         onfocus={handleFocus}
-        {placeholder}
+        placeholder={searchPlaceholder}
         class="search-input"
     />
 
     {#if showDropdown && (results.length > 0 || isSearching || query.trim().length >= 2)}
         <div class="search-dropdown">
             {#if isSearching}
-                <div class="search-status">Searching...</div>
+                <div class="search-status">{t('searching')}</div>
             {:else if results.length === 0 && query.trim().length >= 2}
-                <div class="search-status">No results found</div>
+                <div class="search-status">{t('noResults')}</div>
             {:else}
                 {#each results as person}
                     <button

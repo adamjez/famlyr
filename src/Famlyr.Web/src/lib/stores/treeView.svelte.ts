@@ -24,9 +24,11 @@ function createTreeViewState() {
 
     let selectedPersonId = $state<string | null>(null);
     let focusedPersonId = $state<string | null>(null);
+    let focusedPersonDescendantsOnly = $state(false);
     let expandedFamilyIds = $state<Set<string>>(new Set());
 
     let animationFrameId: number | null = null;
+    let hasViewportInteraction = false;
 
     const selectedPerson = $derived.by<PersonModel | null>(() => {
         if (!tree || !selectedPersonId) return null;
@@ -52,6 +54,10 @@ function createTreeViewState() {
 
         const calculatedZoom = Math.min(zoomX, zoomY) * 0.95;
         return Math.max(0.001, calculatedZoom);
+    }
+
+    function calculateMinimumZoom(): number {
+        return Math.max(0.001, Math.min(fitZoom / 2, ZOOM_MIN));
     }
 
     function calculateFitPosition(zoom: number): { x: number; y: number } {
@@ -169,7 +175,7 @@ function createTreeViewState() {
         const zoomY = viewport.height / groupHeight;
         const targetZoom = Math.min(zoomX, zoomY) * 0.9;
 
-        const clampedZoom = Math.max(Math.min(fitZoom, ZOOM_MIN), Math.min(ZOOM_MAX, targetZoom));
+        const clampedZoom = Math.max(calculateMinimumZoom(), Math.min(ZOOM_MAX, targetZoom));
 
         const centerNode = centerPersonId ? layout?.nodes.get(centerPersonId) : undefined;
         const centerX = centerNode
@@ -204,9 +210,11 @@ function createTreeViewState() {
         get selectedNode() { return selectedNode; },
         get fitZoom() { return fitZoom; },
         get expandedFamilyIds() { return expandedFamilyIds; },
+        get focusedPersonDescendantsOnly() { return focusedPersonDescendantsOnly; },
 
         setTree(newTree: FamilyTreeModel) {
             tree = newTree;
+            hasViewportInteraction = false;
         },
 
         setLayout(newLayout: TreeLayout) {
@@ -219,13 +227,25 @@ function createTreeViewState() {
             fitZoom = calculateFitZoom();
         },
 
+        resizeViewport(width: number, height: number) {
+            viewport = { ...viewport, width, height };
+            fitZoom = calculateFitZoom();
+
+            if (!hasViewportInteraction) {
+                this.fitToScreen();
+                this.zoomToFocusedPerson();
+            }
+        },
+
         pan(deltaX: number, deltaY: number) {
+            hasViewportInteraction = true;
             viewport = { ...viewport, x: viewport.x + deltaX, y: viewport.y + deltaY };
         },
 
         centerViewport(worldX: number, worldY: number) {
             if (viewport.width === 0 || viewport.height === 0) return;
 
+            hasViewportInteraction = true;
             animateViewport(
                 -worldX * viewport.zoom,
                 -worldY * viewport.zoom,
@@ -234,7 +254,8 @@ function createTreeViewState() {
         },
 
         zoom(newZoom: number, centerX?: number, centerY?: number) {
-            const minZoom = Math.min(fitZoom, ZOOM_MIN);
+            hasViewportInteraction = true;
+            const minZoom = calculateMinimumZoom();
             const clampedZoom = Math.max(minZoom, Math.min(ZOOM_MAX, newZoom));
             const zoomRatio = clampedZoom / viewport.zoom;
 
@@ -253,9 +274,13 @@ function createTreeViewState() {
             selectedPersonId = personId;
         },
 
-        setFocusPerson(personId: string | null) {
-            if (personId === focusedPersonId) return;
+        setFocusPerson(personId: string | null, descendantsOnly = false) {
+            if (
+                personId === focusedPersonId
+                && descendantsOnly === focusedPersonDescendantsOnly
+            ) return;
             focusedPersonId = personId;
+            focusedPersonDescendantsOnly = personId !== null && descendantsOnly;
             expandedFamilyIds = new Set();
         },
 
@@ -266,6 +291,12 @@ function createTreeViewState() {
         },
 
         fitToScreen() {
+            if (animationFrameId !== null) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+
+            hasViewportInteraction = false;
             fitZoom = calculateFitZoom();
             const position = calculateFitPosition(fitZoom);
             viewport = { ...viewport, x: position.x, y: position.y, zoom: fitZoom };

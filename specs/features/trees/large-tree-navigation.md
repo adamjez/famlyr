@@ -3,7 +3,7 @@
 > **Status:** Implemented
 > **GitHub Issue:** #TBD
 > **Author:** Adam Jež
-> **Last Updated:** 2026-11-22
+> **Last Updated:** 2026-12-11
 
 ## Overview
 
@@ -14,7 +14,7 @@ overview of the complete layout and making the currently visible area and focuse
 
 - As a user, I want an overview of the whole tree so that I know where I am in a large lineage.
 - As a user, I want to click or tap a place in the overview so that I can jump to that part quickly.
-- As a user, I want to switch between surname branches and root family branches so that I can navigate the tree in the context that makes sense.
+- As a user, I want to create and name a root view from any person so that I can return to a meaningful descendant lineage.
 - As a user, I want the overview to be unobtrusive on mobile devices so that it does not cover tree controls.
 - As a user, I want keyboard and screen-reader users to have an equivalent way to navigate and search.
 
@@ -28,13 +28,14 @@ overview of the complete layout and making the currently visible area and focuse
 - [x] Draw a live viewport rectangle showing the visible tree area.
 - [x] Click or tap in the mini-map to center the main viewport on that location.
 - [x] Allow the mini-map to be closed and reopened.
-- [x] Provide a surname branch navigator that groups persons by last name.
-- [x] Provide a family-root navigator that identifies root persons and their spouse pairs.
-- [x] Focus a representative person when a surname or family branch is selected.
+- [x] Provide a root-view navigator that lists named views saved with the family tree.
+- [x] Create, rename, and delete root views by selecting a person and naming the view.
+- [x] Open a root view with the selected person at the top and all descendants visible, without ancestors.
+- [x] Include spouse connections when navigating a root view.
 - [x] Hide the mini-map by default on screens narrower than 640px and provide a floating button to open it as an overlay.
 - [x] On mobile, close the mini-map overlay after selecting a location and center the main tree on the tapped point.
-- [x] On mobile, open surname and root-family branch navigation as an overlay from a floating button.
-- [x] On mobile, close the branch overlay after selecting a branch and focus that branch.
+- [x] On mobile, open named root-view navigation as an overlay from a floating button.
+- [x] On mobile, close the root-view overlay after selecting a view and focus that lineage.
 - [x] Preserve existing search, focus, folding, and zoom behavior.
 - [x] Provide an explicit whole-tree action that exits focus mode and fits the complete layout.
 
@@ -51,6 +52,7 @@ overview of the complete layout and making the currently visible area and focuse
 - Mini-map clicks after viewport resize use the current layout bounds.
 - Closing the mini-map does not change the main tree viewport.
 - Mobile layout does not reserve permanent space for the mini-map.
+- A root view whose selected person is deleted is removed automatically.
 
 ## Security Considerations
 

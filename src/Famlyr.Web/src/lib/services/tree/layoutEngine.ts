@@ -1194,10 +1194,13 @@ export function createTreeGraphIndex(tree: FamilyTreeModel): TreeGraphIndex {
 
 export function getFamilyFoldGroupIds(
     tree: FamilyTreeModel,
-    graphIndex?: TreeGraphIndex
+    graphIndex?: TreeGraphIndex,
+    parentPersonIds?: Set<string>
 ): string[] {
     const maps = graphIndex?.relationshipMaps ?? buildRelationshipMaps(tree.relationships);
-    return buildFamilyFoldGroups(tree.persons, maps).map(group => group.id);
+    return buildFamilyFoldGroups(tree.persons, maps)
+        .filter(group => !parentPersonIds || group.parentIds.some(parentId => parentPersonIds.has(parentId)))
+        .map(group => group.id);
 }
 
 function markFocusLineage(
@@ -1240,7 +1243,8 @@ function determineVisibleNodes(
     expandedFamilyIds: Set<string>,
     maps: RelationshipMaps,
     familyGroups: FamilyFoldGroup[],
-    groupsByParent: Map<string, FamilyFoldGroup[]>
+    groupsByParent: Map<string, FamilyFoldGroup[]>,
+    descendantsOnly: boolean
 ): Set<string> {
     const visible = new Set<string>();
     if (focusPersonId) {
@@ -1249,19 +1253,21 @@ function determineVisibleNodes(
             visible.add(spouseId);
         }
 
-        const ancestorsProcessed = new Set<string>();
-        const ancestorStack = [focusPersonId];
-        while (ancestorStack.length > 0) {
-            const personId = ancestorStack.pop()!;
-            if (ancestorsProcessed.has(personId)) continue;
-            ancestorsProcessed.add(personId);
+        if (!descendantsOnly) {
+            const ancestorsProcessed = new Set<string>();
+            const ancestorStack = [focusPersonId];
+            while (ancestorStack.length > 0) {
+                const personId = ancestorStack.pop()!;
+                if (ancestorsProcessed.has(personId)) continue;
+                ancestorsProcessed.add(personId);
 
-            for (const parentId of maps.childOf.get(personId) ?? []) {
-                visible.add(parentId);
-                for (const spouseId of maps.spouseOf.get(parentId) ?? []) {
-                    visible.add(spouseId);
+                for (const parentId of maps.childOf.get(personId) ?? []) {
+                    visible.add(parentId);
+                    for (const spouseId of maps.spouseOf.get(parentId) ?? []) {
+                        visible.add(spouseId);
+                    }
+                    ancestorStack.push(parentId);
                 }
-                ancestorStack.push(parentId);
             }
         }
     } else {
@@ -1310,6 +1316,7 @@ export interface LayoutOptions {
     config?: LayoutConfig;
     expandedFamilyIds?: Set<string>;
     /** @deprecated Pass family group IDs through expandedFamilyIds. */
+    descendantsOnly?: boolean;
     expandedNodeIds?: Set<string>;
     lod?: LODLevel;
     graphIndex?: TreeGraphIndex;
@@ -1351,7 +1358,8 @@ export function calculateLayout(
         expandedFamilyIds,
         maps,
         familyGroups,
-        familyGroupsByParent
+        familyGroupsByParent,
+        options.descendantsOnly ?? false
     );
     const foldGroupsByParent = new Map<string, FoldGroup[]>();
     for (const group of familyGroups) {
@@ -1498,6 +1506,26 @@ export function getFocusLineageIds(
 ): string[] {
     const lineage = markFocusLineage(focusPersonId, graphIndex.relationshipMaps);
     return Array.from(lineage);
+}
+
+export function getDescendantIds(
+    focusPersonId: string,
+    graphIndex: TreeGraphIndex
+): string[] {
+    const descendants = new Set<string>([focusPersonId]);
+    const stack = [focusPersonId];
+    const { parentOf } = graphIndex.relationshipMaps;
+
+    while (stack.length > 0) {
+        const personId = stack.pop()!;
+        for (const childId of parentOf.get(personId) ?? []) {
+            if (descendants.has(childId)) continue;
+            descendants.add(childId);
+            stack.push(childId);
+        }
+    }
+
+    return Array.from(descendants);
 }
 
 export const _testInternals = {

@@ -2,6 +2,7 @@
     import type { PersonModel, FamilyTreeModel } from '$lib/types/api';
     import type { TreeNode } from '$lib/types/tree';
     import { treeViewState } from '$lib/stores/treeView.svelte';
+    import { getLocale, t } from '$lib/i18n.svelte';
 
     interface Props {
         person: PersonModel;
@@ -29,13 +30,13 @@
     );
 
     function formatName(firstName: string | null, lastName: string | null): string {
-        if (!firstName && !lastName) return 'Unknown Person';
+        if (!firstName && !lastName) return t('unknownPerson');
         return [firstName, lastName].filter(Boolean).join(' ');
     }
 
     function formatDate(dateStr: string | null): string {
-        if (!dateStr) return 'Unknown';
-        return new Date(dateStr).toLocaleDateString('en-US', {
+        if (!dateStr) return t('unknown');
+        return new Date(dateStr).toLocaleDateString(getLocale() === 'cs' ? 'cs-CZ' : 'en-US', {
             year: 'numeric',
             month: 'long',
             day: 'numeric'
@@ -75,7 +76,7 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="detail-panel" role="dialog" aria-modal="true" aria-label="Person details">
+<div class="detail-panel" role="dialog" aria-modal="true" aria-label={t('personDetails')}>
     <header class="panel-header">
         <div class="header-content">
             {#if person.primaryPhotoUrl}
@@ -87,7 +88,7 @@
             {/if}
             <h3>{formatName(person.firstName, person.lastName)}</h3>
         </div>
-        <button class="close-btn" onclick={onClose} aria-label="Close panel">
+        <button class="close-btn" onclick={onClose} aria-label={t('closePanel')}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <line x1="18" y1="6" x2="6" y2="18" />
                 <line x1="6" y1="6" x2="18" y2="18" />
@@ -106,7 +107,7 @@
                 <circle cx="12" cy="12" r="10" />
                 <circle cx="12" cy="12" r="3" />
             </svg>
-            {isFocused ? 'Focused' : 'Focus on this person'}
+            {isFocused ? t('focused') : t('focusOnPerson')}
         </button>
 
         {#each node.foldGroups as group (group.id)}
@@ -119,8 +120,8 @@
                     {/if}
                 </svg>
                 {group.isExpanded
-                    ? 'Collapse family branch'
-                    : `Expand family branch (${formatDescendantCount(group.childCount)})`}
+                    ? t('collapseDescendants')
+                    : `${t('expandDescendants')} (${formatDescendantCount(group.childCount)})`}
             </button>
         {/each}
     </div>
@@ -128,27 +129,27 @@
     <div class="panel-content">
         <dl class="info-list">
             <div class="info-item">
-                <dt>Gender</dt>
+                <dt>{t('gender')}</dt>
                 <dd>
                     <span class="badge badge-neutral">{person.gender}</span>
                 </dd>
             </div>
 
             <div class="info-item">
-                <dt>Birth Date</dt>
+                <dt>{t('birthDate')}</dt>
                 <dd>{formatDate(person.birthDate)}</dd>
             </div>
 
             {#if person.deathDate}
                 <div class="info-item">
-                    <dt>Death Date</dt>
+                    <dt>{t('deathDate')}</dt>
                     <dd>{formatDate(person.deathDate)}</dd>
                 </div>
             {/if}
 
             {#if parents.length > 0}
                 <div class="info-item">
-                    <dt>Parents</dt>
+                    <dt>{t('parents')}</dt>
                     <dd>
                         <ul class="relation-list">
                             {#each parents as parent}
@@ -168,7 +169,7 @@
 
             {#if children.length > 0}
                 <div class="info-item">
-                    <dt>Children</dt>
+                    <dt>{t('children')}</dt>
                     <dd>
                         <ul class="relation-list">
                             {#each children as child}

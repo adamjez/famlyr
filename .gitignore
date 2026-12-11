@@ -63,4 +63,4 @@ settings.local.json
 .idea/
 
 # Local data files
-data/
+/data/
