@@ -1,5 +1,6 @@
 <script lang="ts">
     import type { ImportError, ImportWarning } from '$lib/types/api';
+    import { t } from '$lib/i18n.svelte';
 
     interface Props {
         errors?: ImportError[];
@@ -20,7 +21,7 @@
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" width="20" height="20">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
                     </svg>
-                    <span>{errors?.length} Error{(errors?.length ?? 0) !== 1 ? 's' : ''}</span>
+                    <span>{errors?.length} {(errors?.length ?? 0) === 1 ? t('errorCount') : t('errorsCount')}</span>
                 </div>
                 <ul class="error-list">
                     {#each errors ?? [] as error}
@@ -29,7 +30,7 @@
                             {#if error.tempId}
                                 <span class="error-context">({error.tempId})</span>
                             {:else if error.index !== undefined}
-                                <span class="error-context">(index {error.index})</span>
+                                <span class="error-context">({t('index')} {error.index})</span>
                             {/if}
                             <span class="error-message">{error.message}</span>
                         </li>
@@ -44,7 +45,7 @@
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" width="20" height="20">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
                     </svg>
-                    <span>{warnings?.length} Warning{(warnings?.length ?? 0) !== 1 ? 's' : ''}</span>
+                    <span>{warnings?.length} {(warnings?.length ?? 0) === 1 ? t('warningCount') : t('warningsCount')}</span>
                 </div>
                 <ul class="warning-list">
                     {#each warnings ?? [] as warning}

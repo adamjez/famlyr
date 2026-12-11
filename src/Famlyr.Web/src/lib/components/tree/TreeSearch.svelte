@@ -16,7 +16,7 @@
 		persons,
 		onSelect,
 		treeId,
-		placeholder = 'Search persons... (/)',
+		placeholder,
 		inline = false
 	}: Props = $props();
 
@@ -30,6 +30,7 @@
 	let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 	let searchRequestId = 0;
 	const minSearchLength = $derived(treeId ? 2 : 1);
+	const searchPlaceholder = $derived(placeholder ?? `${t('searchPersons')} (/)`);
 
 	function handleInput() {
 		showDropdown = true;
@@ -137,7 +138,7 @@
 	}
 
 	function formatName(person: PersonModel): string {
-		const first = person.firstName ?? 'Unknown';
+		const first = person.firstName ?? t('unknown');
 		const last = person.lastName ?? '';
 		return `${first} ${last}`.trim();
 	}
@@ -174,9 +175,9 @@
 			onkeydown={handleKeydown}
 			onblur={handleBlur}
 			onfocus={handleFocus}
-			{placeholder}
+			placeholder={searchPlaceholder}
 			class="search-input"
-			aria-label="Search persons"
+			aria-label={t('searchPersons')}
 			aria-expanded={showDropdown && results.length > 0}
 			aria-controls="search-results"
 			role="combobox"
@@ -194,7 +195,7 @@
 			{:else if isSearching}
 				<li class="search-status">{t('searching')}</li>
 			{:else if results.length === 0 && query.trim().length >= minSearchLength}
-				<li class="search-status">No persons found</li>
+				<li class="search-status">{t('noPersonsFound')}</li>
 			{:else}
 				{#each results as result, index}
 					<li role="option" aria-selected={highlightedIndex === index}>

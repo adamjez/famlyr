@@ -1,5 +1,6 @@
 <script lang="ts">
     import type { ImportRequest } from '$lib/types/api';
+    import { t } from '$lib/i18n.svelte';
 
     interface Props {
         onFileLoaded: (data: ImportRequest, fileName: string) => void;
@@ -72,7 +73,7 @@
             }
         };
         reader.onerror = () => {
-            onError('Failed to read file');
+            onError(t('failedToReadFile'));
         };
         reader.readAsText(file);
     }
@@ -109,13 +110,13 @@
 
     <p class="upload-title">
         {#if isDragging}
-            Drop your file here
+            {t('dropFileHere')}
         {:else}
-            Drag and drop a JSON file here
+            {t('dragJsonFileHere')}
         {/if}
     </p>
-    <p class="upload-subtitle">or click to browse</p>
-    <p class="upload-hint">Max file size: 50MB</p>
+    <p class="upload-subtitle">{t('clickToBrowse')}</p>
+    <p class="upload-hint">{t('maxFileSize')}</p>
 </div>
 
 <style>

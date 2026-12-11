@@ -53,7 +53,7 @@
             const files = Array.from(input.files);
             const totalPhotos = existingPhotos.length + newPhotos.length + files.length;
             if (totalPhotos > 20) {
-                error = 'Cannot exceed 20 photos total';
+                error = t('cannotExceedPhotos');
                 return;
             }
             newPhotos = [...newPhotos, ...files];
@@ -70,7 +70,7 @@
             await deletePhoto(treeId, person.id, photoId);
             existingPhotos = existingPhotos.filter(p => p.id !== photoId);
         } catch (e) {
-            error = 'Failed to delete photo';
+            error = t('failedToDeletePhoto');
         }
     }
 
@@ -83,7 +83,7 @@
                 isPrimary: p.id === photoId
             }));
         } catch (e) {
-            error = 'Failed to set primary photo';
+            error = t('failedToSetPrimaryPhoto');
         }
     }
 
@@ -112,7 +112,7 @@
             }
             onSave(result);
         } catch (e) {
-            error = e instanceof Error ? e.message : 'An error occurred';
+            error = e instanceof Error ? e.message : t('anErrorOccurred');
         } finally {
             isSubmitting = false;
         }
@@ -187,7 +187,7 @@
                 type="text"
                 id="birthDate"
                 bind:value={birthDate}
-                placeholder="YYYY or YYYY-MM-DD"
+                placeholder="YYYY / YYYY-MM-DD"
             />
             <span class="helper-text">{t('yearDateHelp')}</span>
         </div>
@@ -198,7 +198,7 @@
                 type="text"
                 id="deathDate"
                 bind:value={deathDate}
-                placeholder="YYYY or YYYY-MM-DD"
+                placeholder="YYYY / YYYY-MM-DD"
             />
             <span class="helper-text">{t('stillLivingHelp')}</span>
         </div>
@@ -220,9 +220,9 @@
                 <div class="photo-grid">
                     {#each existingPhotos as photo}
                         <div class="photo-item">
-                            <img src={photo.imageUrl} alt="Uploaded portrait" />
+                            <img src={photo.imageUrl} alt={t('uploadedPortrait')} />
                             {#if photo.isPrimary}
-                                <span class="primary-badge">Primary</span>
+                                <span class="primary-badge">{t('primary')}</span>
                             {/if}
                             <div class="photo-actions">
                                 {#if !photo.isPrimary}
@@ -230,7 +230,7 @@
                                         type="button"
                                         class="photo-action-btn"
                                         onclick={() => handleSetPrimary(photo.id)}
-                                        title="Set as primary"
+                                        title={t('setAsPrimary')}
                                     >
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                             <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
@@ -241,7 +241,7 @@
                                     type="button"
                                     class="photo-action-btn danger"
                                     onclick={() => handleDeleteExistingPhoto(photo.id)}
-                                    title="Delete photo"
+                                    title={t('deletePhoto')}
                                 >
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                         <polyline points="3 6 5 6 21 6" />
@@ -256,12 +256,12 @@
 
             {#if newPhotos.length > 0}
                 <div class="new-photos">
-                    <span class="new-photos-label">New photos to upload:</span>
+                    <span class="new-photos-label">{t('newPhotosToUpload')}</span>
                     <ul class="new-photos-list">
                         {#each newPhotos as file, index}
                             <li>
                                 {file.name}
-                                <button type="button" class="remove-btn" onclick={() => removeNewPhoto(index)}>×</button>
+                                <button type="button" class="remove-btn" onclick={() => removeNewPhoto(index)} aria-label={t('removePhoto')}>×</button>
                             </li>
                         {/each}
                     </ul>
@@ -275,7 +275,7 @@
                 accept="image/jpeg,image/png,image/webp"
                 onchange={handleFileChange}
             />
-            <span class="helper-text">JPEG, PNG, or WebP. Max 5MB each, max 20 total.</span>
+            <span class="helper-text">{t('photoHelp')}</span>
         </div>
 
         {#if error}
@@ -284,13 +284,13 @@
 
         <div class="form-actions">
             <button type="button" class="btn btn-secondary" onclick={onClose} disabled={isSubmitting}>
-                Cancel
+                {t('cancel')}
             </button>
             <button type="submit" class="btn btn-primary" disabled={isSubmitting}>
                 {#if isSubmitting}
-                    Saving...
+                    {t('saving')}
                 {:else}
-                    {isEditMode ? 'Save Changes' : 'Add Person'}
+                    {isEditMode ? t('saveChanges') : t('addPerson')}
                 {/if}
             </button>
         </div>
