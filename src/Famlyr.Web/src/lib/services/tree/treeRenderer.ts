@@ -39,7 +39,7 @@ function getNodeColor(gender: Gender): number {
 
 export interface TreeRendererOptions {
     onNodeClick?: (nodeId: string) => void;
-    onFoldToggle?: (nodeId: string) => void;
+    onFoldToggle?: (familyId: string) => void;
 }
 
 export class TreeRenderer {
@@ -671,9 +671,8 @@ export class TreeRenderer {
             container.addChild(yearsText);
         }
 
-        // Fold indicator
-        if (node.descendantCount > 0) {
-            this.renderFoldIndicator(container, node);
+        if (node.showFoldControls) {
+            this.renderFoldIndicators(container, node);
         }
     }
 
@@ -773,59 +772,63 @@ export class TreeRenderer {
         return (first + last).toUpperCase() || '?';
     }
 
-    private renderFoldIndicator(container: Container, node: TreeNode): void {
-        const indicator = new Container();
-        indicator.position.set(node.width - 40, node.height - 24);
-        indicator.eventMode = 'static';
-        indicator.cursor = 'pointer';
+    private renderFoldIndicators(container: Container, node: TreeNode): void {
+        const indicatorWidth = 32;
+        const gap = 2;
+        const totalWidth = node.foldGroups.length * indicatorWidth + (node.foldGroups.length - 1) * gap;
+        const startX = (node.width - totalWidth) / 2;
 
-        // Explicit hit area for better click detection
-        const hitArea = new Graphics();
-        hitArea.rect(0, 0, 36, 22);
-        hitArea.fill(0x000000);
-        hitArea.alpha = 0.01; // Nearly invisible but clickable
-        indicator.addChild(hitArea);
+        node.foldGroups.forEach((group, index) => {
+            const indicator = new Container();
+            indicator.position.set(startX + index * (indicatorWidth + gap), node.height - 24);
+            indicator.eventMode = 'static';
+            indicator.cursor = 'pointer';
 
-        const bg = new Graphics();
-        bg.roundRect(2, 2, 32, 18, 4);
-        bg.fill(0x000000);
-        bg.alpha = 0.3;
-        indicator.addChild(bg);
+            const hitArea = new Graphics();
+            hitArea.rect(0, 0, indicatorWidth, 22);
+            hitArea.fill(0x000000);
+            hitArea.alpha = 0.01;
+            indicator.addChild(hitArea);
 
-        const triangle = new Graphics();
-        if (node.isCollapsed) {
-            // Right-pointing triangle (collapsed)
-            triangle.moveTo(6, 7);
-            triangle.lineTo(14, 11);
-            triangle.lineTo(6, 15);
-            triangle.closePath();
-        } else {
-            // Down-pointing triangle (expanded)
-            triangle.moveTo(6, 8);
-            triangle.lineTo(14, 8);
-            triangle.lineTo(10, 14);
-            triangle.closePath();
-        }
-        triangle.fill(0xffffff);
-        indicator.addChild(triangle);
+            const bg = new Graphics();
+            bg.roundRect(2, 2, 32, 18, 4);
+            bg.fill(0x000000);
+            bg.alpha = 0.3;
+            indicator.addChild(bg);
 
-        const countText = node.descendantCount > 99 ? '99+' : String(node.descendantCount);
-        const countStyle = new TextStyle({
-            fontFamily: 'Inter, sans-serif',
-            fontSize: 10,
-            fontWeight: '600',
-            fill: 0xffffff
+            const triangle = new Graphics();
+            if (!group.isExpanded) {
+                triangle.moveTo(6, 7);
+                triangle.lineTo(14, 11);
+                triangle.lineTo(6, 15);
+                triangle.closePath();
+            } else {
+                triangle.moveTo(6, 8);
+                triangle.lineTo(14, 8);
+                triangle.lineTo(10, 14);
+                triangle.closePath();
+            }
+            triangle.fill(0xffffff);
+            indicator.addChild(triangle);
+
+            const countText = group.childCount > 99 ? '99+' : String(group.childCount);
+            const countStyle = new TextStyle({
+                fontFamily: 'Inter, sans-serif',
+                fontSize: 10,
+                fontWeight: '600',
+                fill: 0xffffff
+            });
+            const countLabel = new Text({ text: countText, style: countStyle });
+            countLabel.position.set(16, 5);
+            indicator.addChild(countLabel);
+
+            indicator.on('pointerdown', (event: FederatedPointerEvent) => {
+                event.stopPropagation();
+                this.options.onFoldToggle?.(group.id);
+            });
+
+            container.addChild(indicator);
         });
-        const countLabel = new Text({ text: countText, style: countStyle });
-        countLabel.position.set(16, 5);
-        indicator.addChild(countLabel);
-
-        indicator.on('pointerdown', (event: FederatedPointerEvent) => {
-            event.stopPropagation();
-            this.options.onFoldToggle?.(node.id);
-        });
-
-        container.addChild(indicator);
     }
 
     private formatName(firstName: string | null, lastName: string | null): string {

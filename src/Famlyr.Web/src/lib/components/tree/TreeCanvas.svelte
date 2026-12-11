@@ -5,7 +5,7 @@
         calculateLayout,
         createTreeGraphIndex,
         createTreeOverviewLayout,
-        getFocusLineageIds,
+        getFamilyFoldGroupIds,
         type TreeGraphIndex
     } from '$lib/services/tree/layoutEngine';
     import { treeViewState } from '$lib/stores/treeView.svelte';
@@ -55,10 +55,10 @@
         return closestId;
     }
 
-    function recalculateLayout(newExpandedNodeIds?: Set<string>, forceRecalc = false) {
+    function recalculateLayout(newExpandedFamilyIds?: Set<string>, forceRecalc = false) {
         const currentTree = treeViewState.tree;
         const focusId = treeViewState.focusedPersonId;
-        const expandedIds = newExpandedNodeIds ?? treeViewState.expandedNodeIds;
+        const expandedIds = newExpandedFamilyIds ?? treeViewState.expandedFamilyIds;
         const currentGraphIndex = graphIndex;
         const newLOD = getLODLevel(treeViewState.viewport.zoom);
 
@@ -67,7 +67,7 @@
         }
 
         // Only recalculate if LOD changed or forced
-        if (newLOD !== currentLOD || forceRecalc || newExpandedNodeIds) {
+        if (newLOD !== currentLOD || forceRecalc || newExpandedFamilyIds) {
             const nextIsCompactOverview = !focusId
                 && currentTree.persons.length > COARSE_FULL_TREE_LIMIT
                 && newLOD === 1;
@@ -84,7 +84,7 @@
 
             const layout = untrack(() => {
                 const calculatedLayout = calculateLayout(currentTree, focusId, {
-                    expandedNodeIds: expandedIds,
+                    expandedFamilyIds: expandedIds,
                     lod: currentLOD,
                     graphIndex: currentGraphIndex
                 });
@@ -108,20 +108,9 @@
         renderer.updateViewport(treeViewState.viewport);
     }
 
-    function handleFoldToggle(nodeId: string) {
-        const currentIds = Array.from(treeViewState.expandedNodeIds);
-        const wasExpanded = currentIds.includes(nodeId);
-
-        let newIds: string[];
-        if (wasExpanded) {
-            newIds = currentIds.filter(id => id !== nodeId);
-        } else {
-            newIds = [...currentIds, nodeId];
-        }
-
-        const newSet = new Set(newIds);
-        treeViewState.resetFoldState(newIds);
-        recalculateLayout(newSet);
+    function handleFoldToggle(familyId: string) {
+        treeViewState.toggleFamilyExpanded(familyId);
+        recalculateLayout(treeViewState.expandedFamilyIds);
     }
 
     export function setFocusPerson(personId: string) {
@@ -130,15 +119,16 @@
         treeViewState.zoomToFocusedPerson();
     }
 
-    export function toggleFold(nodeId: string) {
-        handleFoldToggle(nodeId);
+    export function toggleFold(familyId: string) {
+        handleFoldToggle(familyId);
     }
 
     export function showWholeTree() {
         treeViewState.setFocusPerson(null);
         treeViewState.selectPerson(null);
-        treeViewState.resetFoldState([]);
-        recalculateLayout(new Set(), true);
+        const allFamilyIds = graphIndex ? getFamilyFoldGroupIds(tree, graphIndex) : [];
+        treeViewState.resetFoldState(allFamilyIds);
+        recalculateLayout(new Set(allFamilyIds), true);
         treeViewState.fitToScreen();
         renderer?.updateViewport(treeViewState.viewport);
     }
@@ -170,11 +160,10 @@
         treeViewState.setTree(tree);
 
         // Calculate initial layout (focusId may be null to show all persons)
-        const focusLineageIds = focusPersonId
-            ? getFocusLineageIds(tree, focusPersonId, graphIndex)
-            : [];
-        const initialExpandedSet = new Set(focusLineageIds);
-        treeViewState.resetFoldState(focusLineageIds);
+        const initialExpandedSet = focusPersonId
+            ? new Set<string>()
+            : new Set(getFamilyFoldGroupIds(tree, graphIndex));
+        treeViewState.resetFoldState(Array.from(initialExpandedSet));
         currentLOD = !focusPersonId && tree.persons.length > COARSE_FULL_TREE_LIMIT
             ? 1
             : getLODLevel(treeViewState.viewport.zoom);
@@ -183,7 +172,7 @@
             && tree.persons.length > COARSE_FULL_TREE_LIMIT
             && currentLOD === 1;
         let layout = calculateLayout(tree, focusPersonId, {
-            expandedNodeIds: initialExpandedSet,
+            expandedFamilyIds: initialExpandedSet,
             lod: currentLOD,
             graphIndex
         });
@@ -198,7 +187,7 @@
         if (fittedLOD !== currentLOD) {
             currentLOD = fittedLOD;
             layout = calculateLayout(tree, focusPersonId, {
-                expandedNodeIds: initialExpandedSet,
+                expandedFamilyIds: initialExpandedSet,
                 lod: currentLOD,
                 graphIndex
             });
@@ -336,22 +325,22 @@
         switch (event.key) {
             case ' ':
                 event.preventDefault();
-                if (selectedId && selectedNode?.descendantCount && selectedNode.descendantCount > 0) {
-                    handleFoldToggle(selectedId);
+                if (selectedNode?.foldGroups[0]) {
+                    handleFoldToggle(selectedNode.foldGroups[0].id);
                 }
                 break;
             case 'e':
             case 'E':
                 if (selectedNode) {
                     treeViewState.expandAllAtLayer(selectedNode.layer);
-                    recalculateLayout(treeViewState.expandedNodeIds);
+                    recalculateLayout(treeViewState.expandedFamilyIds);
                 }
                 break;
             case 'c':
             case 'C':
                 if (selectedNode) {
                     treeViewState.collapseAllAtLayer(selectedNode.layer);
-                    recalculateLayout(treeViewState.expandedNodeIds);
+                    recalculateLayout(treeViewState.expandedFamilyIds);
                 }
                 break;
             case 'f':

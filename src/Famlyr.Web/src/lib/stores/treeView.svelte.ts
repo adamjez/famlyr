@@ -1,5 +1,5 @@
 import type { FamilyTreeModel, PersonModel } from '$lib/types/api';
-import type { TreeLayout, Viewport, TreeNode, FoldState } from '$lib/types/tree';
+import type { TreeLayout, Viewport, TreeNode } from '$lib/types/tree';
 import { ZOOM_MIN, ZOOM_MAX } from '$lib/types/tree';
 
 const ANIMATION_DURATION = 300;
@@ -24,7 +24,7 @@ function createTreeViewState() {
 
     let selectedPersonId = $state<string | null>(null);
     let focusedPersonId = $state<string | null>(null);
-    let expandedNodeIds = $state<Set<string>>(new Set());
+    let expandedFamilyIds = $state<Set<string>>(new Set());
 
     let animationFrameId: number | null = null;
 
@@ -101,7 +101,7 @@ function createTreeViewState() {
 
         for (const nodeId of nodeIds) {
             const node = layout.nodes.get(nodeId);
-            if (!node) continue;
+            if (!node?.isVisible) continue;
 
             minX = Math.min(minX, node.position.x);
             maxX = Math.max(maxX, node.position.x + node.width);
@@ -203,7 +203,7 @@ function createTreeViewState() {
         get selectedPerson() { return selectedPerson; },
         get selectedNode() { return selectedNode; },
         get fitZoom() { return fitZoom; },
-        get expandedNodeIds() { return expandedNodeIds; },
+        get expandedFamilyIds() { return expandedFamilyIds; },
 
         setTree(newTree: FamilyTreeModel) {
             tree = newTree;
@@ -256,7 +256,7 @@ function createTreeViewState() {
         setFocusPerson(personId: string | null) {
             if (personId === focusedPersonId) return;
             focusedPersonId = personId;
-            expandedNodeIds = new Set();
+            expandedFamilyIds = new Set();
         },
 
         zoomToFocusedPerson() {
@@ -277,60 +277,64 @@ function createTreeViewState() {
             animateViewport(position.x, position.y, fitZoom);
         },
 
-        toggleNodeExpanded(nodeId: string) {
-            const newSet = new Set(expandedNodeIds);
-            if (newSet.has(nodeId)) {
-                newSet.delete(nodeId);
+        toggleFamilyExpanded(familyId: string) {
+            const newSet = new Set(expandedFamilyIds);
+            if (newSet.has(familyId)) {
+                newSet.delete(familyId);
             } else {
-                newSet.add(nodeId);
+                newSet.add(familyId);
             }
-            expandedNodeIds = newSet;
+            expandedFamilyIds = newSet;
         },
 
-        expandNode(nodeId: string) {
-            if (!expandedNodeIds.has(nodeId)) {
-                const newSet = new Set(expandedNodeIds);
-                newSet.add(nodeId);
-                expandedNodeIds = newSet;
+        expandFamily(familyId: string) {
+            if (!expandedFamilyIds.has(familyId)) {
+                const newSet = new Set(expandedFamilyIds);
+                newSet.add(familyId);
+                expandedFamilyIds = newSet;
             }
         },
 
-        collapseNode(nodeId: string) {
-            if (expandedNodeIds.has(nodeId)) {
-                const newSet = new Set(expandedNodeIds);
-                newSet.delete(nodeId);
-                expandedNodeIds = newSet;
+        collapseFamily(familyId: string) {
+            if (expandedFamilyIds.has(familyId)) {
+                const newSet = new Set(expandedFamilyIds);
+                newSet.delete(familyId);
+                expandedFamilyIds = newSet;
             }
         },
 
         expandAllAtLayer(layer: number) {
             if (!layout) return;
-            const newSet = new Set(expandedNodeIds);
+            const newSet = new Set(expandedFamilyIds);
             for (const node of layout.nodes.values()) {
-                if (node.layer === layer && node.descendantCount > 0) {
-                    newSet.add(node.id);
+                if (node.isVisible && node.layer === layer) {
+                    for (const group of node.foldGroups) {
+                        newSet.add(group.id);
+                    }
                 }
             }
-            expandedNodeIds = newSet;
+            expandedFamilyIds = newSet;
         },
 
         collapseAllAtLayer(layer: number) {
             if (!layout) return;
-            const newSet = new Set(expandedNodeIds);
+            const newSet = new Set(expandedFamilyIds);
             for (const node of layout.nodes.values()) {
-                if (node.layer === layer) {
-                    newSet.delete(node.id);
+                if (node.isVisible && node.layer === layer) {
+                    for (const group of node.foldGroups) {
+                        newSet.delete(group.id);
+                    }
                 }
             }
-            expandedNodeIds = newSet;
+            expandedFamilyIds = newSet;
         },
 
-        resetFoldState(focusLineageIds: string[]) {
-            expandedNodeIds = new Set(focusLineageIds);
+        resetFoldState(familyIds: string[]) {
+            expandedFamilyIds = new Set(familyIds);
         },
 
-        isNodeExpanded(nodeId: string): boolean {
-            return expandedNodeIds.has(nodeId);
+        isFamilyExpanded(familyId: string): boolean {
+            return expandedFamilyIds.has(familyId);
         }
     };
 }

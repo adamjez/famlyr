@@ -9,14 +9,12 @@
         tree: FamilyTreeModel;
         onClose: () => void;
         onFocus: (personId: string) => void;
-        onToggleFold: (personId: string) => void;
+        onToggleFold: (familyId: string) => void;
     }
 
     let { person, node, tree, onClose, onFocus, onToggleFold }: Props = $props();
 
     const isFocused = $derived(treeViewState.focusedPersonId === person.id);
-    const isExpanded = $derived(treeViewState.expandedNodeIds.has(person.id));
-    const hasDescendants = $derived(node.descendantCount > 0);
 
     const parents = $derived(
         node.parentIds
@@ -59,8 +57,8 @@
         onFocus(person.id);
     }
 
-    function handleToggleFold() {
-        onToggleFold(person.id);
+    function handleToggleFold(familyId: string) {
+        onToggleFold(familyId);
     }
 
     function formatDescendantCount(count: number): string {
@@ -111,18 +109,20 @@
             {isFocused ? 'Focused' : 'Focus on this person'}
         </button>
 
-        {#if hasDescendants}
-            <button class="action-btn" onclick={handleToggleFold}>
+        {#each node.foldGroups as group (group.id)}
+            <button class="action-btn" onclick={() => handleToggleFold(group.id)}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    {#if isExpanded}
+                    {#if group.isExpanded}
                         <polyline points="6 9 12 15 18 9" />
                     {:else}
                         <polyline points="9 18 15 12 9 6" />
                     {/if}
                 </svg>
-                {isExpanded ? 'Collapse descendants' : `Expand descendants (${formatDescendantCount(node.descendantCount)})`}
+                {group.isExpanded
+                    ? 'Collapse family branch'
+                    : `Expand family branch (${formatDescendantCount(group.childCount)})`}
             </button>
-        {/if}
+        {/each}
     </div>
 
     <div class="panel-content">

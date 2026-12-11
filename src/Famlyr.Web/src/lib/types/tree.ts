@@ -26,8 +26,16 @@ export interface TreeNode {
     height: number;
     isCollapsed: boolean;
     descendantCount: number;
+    foldGroups: FoldGroup[];
+    showFoldControls: boolean;
     isFocusLineage: boolean;
     isVisible: boolean;
+}
+
+export interface FoldGroup {
+    id: string;
+    childCount: number;
+    isExpanded: boolean;
 }
 
 export interface TreeBounds {
@@ -115,5 +123,5 @@ export function getLODLevel(zoom: number): LODLevel {
 }
 
 export interface FoldState {
-    expandedNodeIds: Set<string>;
+    expandedFamilyIds: Set<string>;
 }

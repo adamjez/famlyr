@@ -21,6 +21,12 @@ function visibleNodes(layout: TreeLayout): TreeNode[] {
     return Array.from(layout.nodes.values()).filter(n => n.isVisible);
 }
 
+function calculateFullLayout(familyTree: FamilyTreeModel): TreeLayout {
+    return calculateLayout(familyTree, null, {
+        expandedNodeIds: new Set(familyTree.persons.map(person => person.id)),
+    });
+}
+
 function nodeById(layout: TreeLayout, id: string): TreeNode {
     const node = layout.nodes.get(id);
     if (!node) throw new Error(`Node ${id} not found`);
@@ -164,7 +170,7 @@ describe('layoutEngine', () => {
 
         it('creates a compact generation overview for large trees', () => {
             const family = threeGenerations();
-            const layout = calculateLayout(tree(family.allPersons, family.relationships), null);
+            const layout = calculateFullLayout(tree(family.allPersons, family.relationships));
             const overview = createTreeOverviewLayout(layout);
             const overviewLayers = [...overview.layers.values()];
 
@@ -194,7 +200,7 @@ describe('layoutEngine', () => {
             const husband = person({ id: 'h', firstName: 'Husband', gender: 'Male' });
             const wife = person({ id: 'w', firstName: 'Wife', gender: 'Female' });
             const t = tree([husband, wife], [spouseRel('h', 'w')]);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Couple (no children)', () => {
                 assertStructuralInvariants(layout);
@@ -211,7 +217,7 @@ describe('layoutEngine', () => {
             const husband = person({ id: 'h', firstName: 'Husband' });
             const wife = person({ id: 'w', firstName: 'Wife' });
             const t = tree([husband, wife], [spouseRel('h', 'w')]);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Couple spouse connection', () => {
                 const spouseConns = layout.connections.filter(c => c.type === 'spouse');
@@ -225,7 +231,7 @@ describe('layoutEngine', () => {
             const fam = nuclearFamily(2);
             const allPersons = [fam.father, fam.mother, ...fam.children];
             const t = tree(allPersons, fam.relationships);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Nuclear family: parents above children', () => {
                 assertStructuralInvariants(layout);
@@ -259,7 +265,7 @@ describe('layoutEngine', () => {
             const fam = nuclearFamily(5);
             const allPersons = [fam.father, fam.mother, ...fam.children];
             const t = tree(allPersons, fam.relationships);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Nuclear family: 5 children', () => {
                 assertStructuralInvariants(layout);
@@ -271,7 +277,7 @@ describe('layoutEngine', () => {
             const fam = nuclearFamily(2);
             const allPersons = [fam.father, fam.mother, ...fam.children];
             const t = tree(allPersons, fam.relationships);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Nuclear family: connections', () => {
                 const pcConns = layout.connections.filter(c => c.type === 'parent-child');
@@ -546,7 +552,7 @@ describe('layoutEngine', () => {
             const loner = person({ id: 'loner', firstName: 'Loner' });
             const allPersons = [fam.father, fam.mother, ...fam.children, loner];
             const t = tree(allPersons, fam.relationships);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Mixed connected+disconnected', () => {
                 assertStructuralInvariants(layout);
@@ -587,7 +593,7 @@ describe('layoutEngine', () => {
             });
         });
 
-        it('shows direct children of focus person', () => {
+        it('keeps focus descendants collapsed until their family branch is expanded', () => {
             const fam = threeGenerations();
             const t = tree(fam.allPersons, fam.relationships);
             const layout = calculateLayout(t, 'father');
@@ -596,12 +602,12 @@ describe('layoutEngine', () => {
                 const visible = visibleNodes(layout);
                 const visibleIds = new Set(visible.map(n => n.id));
 
-                expect(visibleIds.has('child1')).toBe(true);
-                expect(visibleIds.has('child2')).toBe(true);
+                expect(visibleIds.has('child1')).toBe(false);
+                expect(visibleIds.has('child2')).toBe(false);
             });
         });
 
-        it('respects expanded nodes', () => {
+        it('respects expanded family branches', () => {
             const grandpa = person({ id: 'gp', firstName: 'Grandpa' });
             const father = person({ id: 'dad', firstName: 'Dad' });
             const child = person({ id: 'kid', firstName: 'Kid' });
@@ -615,7 +621,7 @@ describe('layoutEngine', () => {
 
             const t = tree([grandpa, father, child, grandchild], rels);
             const layout = calculateLayout(t, 'dad', {
-                expandedNodeIds: new Set(['kid']),
+                expandedFamilyIds: new Set(['family-single-dad', 'family-single-kid']),
             });
 
             assertWithDebug(layout, 'Focus: expanded nodes', () => {
@@ -624,14 +630,96 @@ describe('layoutEngine', () => {
             });
         });
 
-        it('shows all persons when no focus', () => {
+        it('starts with the root generation collapsed when no focus is set', () => {
             const fam = threeGenerations();
             const t = tree(fam.allPersons, fam.relationships);
             const layout = calculateLayout(t, null);
 
-            assertWithDebug(layout, 'No focus: all visible', () => {
-                expect(visibleNodes(layout)).toHaveLength(fam.allPersons.length);
+            assertWithDebug(layout, 'No focus: root generation visible', () => {
+                const visibleIds = new Set(visibleNodes(layout).map(n => n.id));
+                expect(visibleIds.has(fam.grandpa.id)).toBe(true);
+                expect(visibleIds.has(fam.grandma.id)).toBe(true);
+                expect(visibleIds.has(fam.father.id)).toBe(false);
+                expect(visibleIds.has(fam.uncle.id)).toBe(false);
             });
+        });
+
+        it('expands a shared-parent family from one synchronized fold control', () => {
+            const fam = threeGenerations();
+            const t = tree(fam.allPersons, fam.relationships);
+            const collapsed = calculateLayout(t, null);
+            const familyId = nodeById(collapsed, fam.grandpa.id).foldGroups[0].id;
+
+            const allFamilyIds = new Set(
+                Array.from(collapsed.nodes.values()).flatMap(node => node.foldGroups.map(group => group.id))
+            );
+            const fullTree = calculateLayout(t, null, { expandedFamilyIds: allFamilyIds });
+            const foldedTree = calculateLayout(t, null, {
+                expandedFamilyIds: new Set([...allFamilyIds].filter(id => id !== familyId)),
+            });
+            const expanded = calculateLayout(t, null, {
+                expandedFamilyIds: new Set([familyId]),
+            });
+            const visibleIds = new Set(visibleNodes(expanded).map(n => n.id));
+            const foldedIds = new Set(visibleNodes(foldedTree).map(n => n.id));
+
+            assertWithDebug(expanded, 'Family fold: shared parents expand together', () => {
+                expect(nodeById(collapsed, fam.grandma.id).foldGroups[0].id).toBe(familyId);
+                expect(visibleIds.has(fam.father.id)).toBe(true);
+                expect(visibleIds.has(fam.uncle.id)).toBe(true);
+                expect(visibleIds.has(fam.children[0].id)).toBe(false);
+                expect(visibleNodes(fullTree)).toHaveLength(fam.allPersons.length);
+                expect(foldedIds.has(fam.father.id)).toBe(false);
+                expect(foldedIds.has(fam.uncle.id)).toBe(false);
+            });
+        });
+
+        it('applies the same collapsed-descendant behavior when focused', () => {
+            const fam = threeGenerations();
+            const t = tree(fam.allPersons, fam.relationships);
+            const collapsed = calculateLayout(t, fam.father.id);
+            const familyId = nodeById(collapsed, fam.father.id).foldGroups[0].id;
+
+            const expanded = calculateLayout(t, fam.father.id, {
+                expandedFamilyIds: new Set([familyId]),
+            });
+            const visibleIds = new Set(visibleNodes(expanded).map(n => n.id));
+
+            expect(visibleIds.has(fam.children[0].id)).toBe(true);
+            expect(visibleIds.has(fam.children[1].id)).toBe(true);
+        });
+
+        it('keeps multiple partner families independently expandable', () => {
+            const parent = person({ id: 'parent' });
+            const firstPartner = person({ id: 'partner-a' });
+            const secondPartner = person({ id: 'partner-b' });
+            const firstChild = person({ id: 'first-child' });
+            const secondChild = person({ id: 'second-child' });
+            const relationships = [
+                spouseRel(parent.id, firstPartner.id),
+                spouseRel(parent.id, secondPartner.id),
+                parentRel(firstChild.id, parent.id),
+                parentRel(firstChild.id, firstPartner.id),
+                parentRel(secondChild.id, parent.id),
+                parentRel(secondChild.id, secondPartner.id),
+            ];
+            const familyTree = tree(
+                [parent, firstPartner, secondPartner, firstChild, secondChild],
+                relationships
+            );
+            const collapsed = calculateLayout(familyTree, null);
+            const parentNode = nodeById(collapsed, parent.id);
+            const [firstFamily, secondFamily] = parentNode.foldGroups;
+
+            const expanded = calculateLayout(familyTree, null, {
+                expandedFamilyIds: new Set([firstFamily.id]),
+            });
+            const visibleIds = new Set(visibleNodes(expanded).map(n => n.id));
+
+            expect(parentNode.foldGroups).toHaveLength(2);
+            expect(firstFamily.id).not.toBe(secondFamily.id);
+            expect(visibleIds.has(firstChild.id)).toBe(true);
+            expect(visibleIds.has(secondChild.id)).toBe(false);
         });
     });
 
@@ -640,7 +728,7 @@ describe('layoutEngine', () => {
             const fam = nuclearFamily(3);
             const allPersons = [fam.father, fam.mother, ...fam.children];
             const t = tree(allPersons, fam.relationships);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Descendants: direct children', () => {
                 const father = nodeById(layout, fam.father.id);
@@ -652,7 +740,7 @@ describe('layoutEngine', () => {
             const fam = nuclearFamily(2);
             const allPersons = [fam.father, fam.mother, ...fam.children];
             const t = tree(allPersons, fam.relationships);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Descendants: leaf nodes', () => {
                 for (const child of fam.children) {
@@ -664,7 +752,7 @@ describe('layoutEngine', () => {
         it('counts recursively across generations', () => {
             const fam = threeGenerations();
             const t = tree(fam.allPersons, fam.relationships);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Descendants: recursive count', () => {
                 const grandpa = nodeById(layout, 'grandpa');
@@ -679,7 +767,7 @@ describe('layoutEngine', () => {
             const fam = nuclearFamily(2);
             const allPersons = [fam.father, fam.mother, ...fam.children];
             const t = tree(allPersons, fam.relationships);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Family nodes: created', () => {
                 expect(layout.familyNodes.size).toBeGreaterThanOrEqual(1);
@@ -690,7 +778,7 @@ describe('layoutEngine', () => {
             const fam = nuclearFamily(2);
             const allPersons = [fam.father, fam.mother, ...fam.children];
             const t = tree(allPersons, fam.relationships);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Family nodes: between layers', () => {
                 const father = nodeById(layout, fam.father.id);
@@ -710,7 +798,7 @@ describe('layoutEngine', () => {
         it('bounds contain all visible nodes', () => {
             const fam = threeGenerations();
             const t = tree(fam.allPersons, fam.relationships);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Bounds: contain all nodes', () => {
                 for (const node of visibleNodes(layout)) {
@@ -726,7 +814,7 @@ describe('layoutEngine', () => {
             const fam = nuclearFamily(2);
             const allPersons = [fam.father, fam.mother, ...fam.children];
             const t = tree(allPersons, fam.relationships);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Bounds: positive dimensions', () => {
                 expect(layout.bounds.width).toBeGreaterThan(0);
@@ -841,7 +929,7 @@ describe('layoutEngine', () => {
             const fam = nuclearFamily(2);
             const allPersons = [fam.father, fam.mother, ...fam.children];
             const t = tree(allPersons, fam.relationships);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Connections: parent-child', () => {
                 const pcConns = layout.connections.filter(c => c.type === 'parent-child');
@@ -1040,7 +1128,7 @@ describe('layoutEngine', () => {
         it('centers great-grandchildren under their parents in multi-branch tree', () => {
             const { allPersons, rels, martinP, sabina, sofie, mia } = multiBranchFamily();
             const t = tree(allPersons, rels);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Multi-Branch: great-grandchildren centering', () => {
                 assertStructuralInvariants(layout);
@@ -1079,7 +1167,7 @@ describe('layoutEngine', () => {
         it('centers all family branches children under their respective parents', () => {
             const { allPersons, rels } = multiBranchFamily();
             const t = tree(allPersons, rels);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Multi-Branch: all branches centering', () => {
                 assertStructuralInvariants(layout);
@@ -1320,7 +1408,7 @@ describe('layoutEngine', () => {
             ];
 
             const t = tree([granddad, grandmom, dad, mom, dad2, mom2, child1, child2, grandchild], rels);
-            const layout = calculateLayout(t, null);
+            const layout = calculateFullLayout(t);
 
             assertWithDebug(layout, 'Grandparent centering', () => {
                 assertStructuralInvariants(layout);
