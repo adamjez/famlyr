@@ -11,6 +11,7 @@
     } from '$lib/services/tree/layoutEngine';
     import { treeViewState } from '$lib/stores/treeView.svelte';
     import { createGestureHandler } from '$lib/services/tree/gestureHandler';
+    import { t } from '$lib/i18n.svelte';
     import { getLODLevel, type LODLevel } from '$lib/types/tree';
     import type { FamilyTreeModel } from '$lib/types/api';
     import type { TreeLayout } from '$lib/types/tree';
@@ -418,7 +419,7 @@
     {#if isLayoutUpdating}
         <div class="tree-loading" role="status" aria-live="polite">
             <span class="tree-loading-spinner" aria-hidden="true"></span>
-            <span>Updating tree…</span>
+            <span>{t('updatingTree')}</span>
         </div>
     {/if}
     <canvas

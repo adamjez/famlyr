@@ -118,6 +118,12 @@ const logger = createLogger('my-category');
 logger.info('Message here');
 ```
 
+### UI translations
+
+- Add every user-visible UI string, including loading/status text and accessible labels, to both the English and Czech dictionaries in `src/Famlyr.Web/src/lib/i18n.svelte.ts`.
+- Use `t('key')` in Svelte components instead of hard-coding user-visible text.
+- For every UI change, check the changed markup and script for new or modified user-facing strings and verify the corresponding key exists in both locales.
+
 ## Specification-Driven Workflow
 
 Feature specs are written in markdown before implementation.
