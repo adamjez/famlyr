@@ -1,5 +1,6 @@
 <script lang="ts">
     import type { ImportRequest } from '$lib/types/api';
+    import { t } from '$lib/i18n.svelte';
 
     interface Props {
         data: ImportRequest;
@@ -70,60 +71,60 @@
     </div>
 
     {#if data.metadata?.source}
-        <p class="metadata-source">Source: {data.metadata.source}</p>
+        <p class="metadata-source">{t('source')}: {data.metadata.source}</p>
     {/if}
 
     <div class="stats-grid">
         <div class="stat-card">
             <span class="stat-value">{personCount}</span>
-            <span class="stat-label">Persons</span>
+            <span class="stat-label">{t('persons')}</span>
         </div>
 
         <div class="stat-card">
             <span class="stat-value">{relationshipCount}</span>
-            <span class="stat-label">Relationships</span>
+            <span class="stat-label">{t('relationships')}</span>
         </div>
 
         <div class="stat-card">
             <span class="stat-value">{uniqueLastNames()}</span>
-            <span class="stat-label">Family Names</span>
+            <span class="stat-label">{t('familyNames')}</span>
         </div>
 
         {#if dateRange()}
             <div class="stat-card">
                 <span class="stat-value">{dateRange()?.min} - {dateRange()?.max}</span>
-                <span class="stat-label">Date Range</span>
+                <span class="stat-label">{t('dateRange')}</span>
             </div>
         {/if}
     </div>
 
     <div class="detail-section">
-        <h4>Gender Distribution</h4>
+        <h4>{t('genderDistribution')}</h4>
         <div class="badge-row">
             {#if genderCounts().Male > 0}
-                <span class="badge badge-primary">{genderCounts().Male} Male</span>
+                <span class="badge badge-primary">{genderCounts().Male} {t('male')}</span>
             {/if}
             {#if genderCounts().Female > 0}
-                <span class="badge badge-accent">{genderCounts().Female} Female</span>
+                <span class="badge badge-accent">{genderCounts().Female} {t('female')}</span>
             {/if}
             {#if genderCounts().Other > 0}
-                <span class="badge badge-secondary">{genderCounts().Other} Other</span>
+                <span class="badge badge-secondary">{genderCounts().Other} {t('other')}</span>
             {/if}
             {#if genderCounts().Unknown > 0}
-                <span class="badge badge-neutral">{genderCounts().Unknown} Unknown</span>
+                <span class="badge badge-neutral">{genderCounts().Unknown} {t('unknownGender')}</span>
             {/if}
         </div>
     </div>
 
     {#if relationshipCount > 0}
         <div class="detail-section">
-            <h4>Relationship Types</h4>
+            <h4>{t('relationshipTypes')}</h4>
             <div class="badge-row">
                 {#if parentRelationships > 0}
-                    <span class="badge badge-parent">{parentRelationships} Parent-Child</span>
+                    <span class="badge badge-parent">{parentRelationships} {t('parentChild')}</span>
                 {/if}
                 {#if spouseRelationships > 0}
-                    <span class="badge badge-spouse">{spouseRelationships} Spouse</span>
+                    <span class="badge badge-spouse">{spouseRelationships} {t('spouse')}</span>
                 {/if}
             </div>
         </div>
@@ -131,7 +132,7 @@
 
     {#if data.tree}
         <div class="detail-section">
-            <h4>Tree Info</h4>
+            <h4>{t('treeInfo')}</h4>
             <p class="tree-name">{data.tree.name}</p>
             {#if data.tree.description}
                 <p class="tree-description">{data.tree.description}</p>

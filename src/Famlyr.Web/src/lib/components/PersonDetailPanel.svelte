@@ -4,6 +4,7 @@
     import { showToast } from '$lib/stores/toast.svelte';
     import PersonSearch from './PersonSearch.svelte';
     import ConfirmDialog from './ConfirmDialog.svelte';
+    import { getLocale, t } from '$lib/i18n.svelte';
 
     interface Props {
         person: PersonModel;
@@ -50,7 +51,7 @@
         try {
             relationships = await getRelationships(treeId, person.id);
         } catch {
-            showToast('Failed to load relationships', 'error');
+            showToast(t('failedToLoadRelationships'), 'error');
         } finally {
             isLoadingRelationships = false;
         }
@@ -69,9 +70,9 @@
         try {
             await setPrimaryPhoto(treeId, person.id, photoId);
             personDetail = await getPerson(treeId, person.id);
-            showToast('Primary photo updated');
+            showToast(t('primaryPhotoUpdated'));
         } catch {
-            showToast('Failed to set primary photo', 'error');
+            showToast(t('failedToSetPrimaryPhoto'), 'error');
         } finally {
             settingPrimaryPhotoId = null;
         }
@@ -82,9 +83,9 @@
         try {
             await deletePhoto(treeId, person.id, photoId);
             personDetail = await getPerson(treeId, person.id);
-            showToast('Photo deleted');
+            showToast(t('photoDeleted'));
         } catch {
-            showToast('Failed to delete photo', 'error');
+            showToast(t('failedToDeletePhoto'), 'error');
         } finally {
             deletingPhotoId = null;
         }
@@ -99,9 +100,9 @@
             const files = Array.from(input.files);
             await updatePerson(treeId, person.id, { photos: files });
             personDetail = await getPerson(treeId, person.id);
-            showToast('Photos uploaded');
+            showToast(t('photosUploaded'));
         } catch (e) {
-            showToast(e instanceof Error ? e.message : 'Failed to upload photos', 'error');
+            showToast(e instanceof Error ? e.message : t('failedToUploadPhotos'), 'error');
         } finally {
             isUploadingPhoto = false;
             input.value = '';
@@ -115,13 +116,13 @@
     }
 
     function formatName(firstName: string | null, lastName: string | null): string {
-        if (!firstName && !lastName) return 'Unknown Person';
+        if (!firstName && !lastName) return t('unknownPerson');
         return [firstName, lastName].filter(Boolean).join(' ');
     }
 
     function formatDate(dateStr: string | null): string {
-        if (!dateStr) return 'Unknown';
-        return new Date(dateStr).toLocaleDateString('en-US', {
+        if (!dateStr) return t('unknown');
+        return new Date(dateStr).toLocaleDateString(getLocale() === 'cs' ? 'cs-CZ' : 'en-US', {
             year: 'numeric',
             month: 'long',
             day: 'numeric'
@@ -142,11 +143,11 @@
         deletingRelationshipId = relationshipId;
         try {
             await removeRelationship(treeId, person.id, relationshipId);
-            showToast('Relationship removed');
+            showToast(t('relationshipRemoved'));
             await loadRelationships();
             onRelationshipChange?.();
         } catch (e) {
-            showToast(e instanceof Error ? e.message : 'Failed to remove relationship', 'error');
+            showToast(e instanceof Error ? e.message : t('failedToRemoveRelationship'), 'error');
         } finally {
             deletingRelationshipId = null;
         }
@@ -159,12 +160,12 @@
                 relatedPersonId: selectedPerson.id,
                 type: selectedRelationType
             });
-            showToast('Relationship added');
+            showToast(t('relationshipAdded'));
             isAddingRelationship = false;
             await loadRelationships();
             onRelationshipChange?.();
         } catch (e) {
-            showToast(e instanceof Error ? e.message : 'Failed to add relationship', 'error');
+            showToast(e instanceof Error ? e.message : t('failedToAddRelationship'), 'error');
         } finally {
             isSubmitting = false;
         }
@@ -188,11 +189,11 @@
         isDeleting = true;
         try {
             await deletePerson(treeId, person.id);
-            showToast('Person deleted successfully');
+            showToast(t('personDeletedSuccess'));
             showDeleteConfirm = false;
             onDelete?.();
         } catch (e) {
-            showToast(e instanceof Error ? e.message : 'Failed to delete person', 'error');
+            showToast(e instanceof Error ? e.message : t('failedToDeletePerson'), 'error');
         } finally {
             isDeleting = false;
         }
@@ -204,10 +205,10 @@
 <button
     class="panel-backdrop"
     onclick={onClose}
-    aria-label="Close panel"
+    aria-label={t('closePanel')}
 ></button>
 
-<div class="detail-panel" role="dialog" aria-modal="true" aria-label="Person details">
+<div class="detail-panel" role="dialog" aria-modal="true" aria-label={t('personDetails')}>
     <header class="panel-header">
         <div class="header-content">
             {#if person.primaryPhotoUrl}
@@ -219,7 +220,7 @@
             {/if}
             <h3>{formatName(person.firstName, person.lastName)}</h3>
         </div>
-        <button class="close-btn" onclick={onClose} aria-label="Close panel">
+        <button class="close-btn" onclick={onClose} aria-label={t('closePanel')}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <line x1="18" y1="6" x2="6" y2="18" />
                 <line x1="6" y1="6" x2="18" y2="18" />
@@ -230,34 +231,34 @@
     <div class="panel-content">
         <dl class="info-list">
             <div class="info-item">
-                <dt>Gender</dt>
+                <dt>{t('gender')}</dt>
                 <dd>
                     <span class="badge">{person.gender}</span>
                 </dd>
             </div>
 
             <div class="info-item">
-                <dt>Birth Date</dt>
+                <dt>{t('birthDate')}</dt>
                 <dd>{formatDate(person.birthDate)}</dd>
             </div>
 
             {#if person.deathDate}
                 <div class="info-item">
-                    <dt>Death Date</dt>
+                    <dt>{t('deathDate')}</dt>
                     <dd>{formatDate(person.deathDate)}</dd>
                 </div>
             {/if}
 
             {#if personDetail?.birthName}
                 <div class="info-item">
-                    <dt>Birth Name</dt>
+                    <dt>{t('birthName')}</dt>
                     <dd>{personDetail.birthName}</dd>
                 </div>
             {/if}
 
             <!-- Photo Gallery -->
             <div class="info-item">
-                <dt>Photos</dt>
+                <dt>{t('photos')}</dt>
                 <dd>
                     {#if personDetail?.photos && personDetail.photos.length > 0}
                         <div class="photo-gallery">
@@ -265,7 +266,7 @@
                                 <div class="photo-item">
                                     <img src={photo.imageUrl} alt="" class="photo-image" />
                                     {#if photo.isPrimary}
-                                        <span class="primary-badge">Primary</span>
+                                        <span class="primary-badge">{t('primary')}</span>
                                     {/if}
                                     <div class="photo-actions">
                                         {#if !photo.isPrimary}
@@ -273,7 +274,7 @@
                                                 class="photo-action-btn"
                                                 onclick={() => handleSetPrimaryPhoto(photo.id)}
                                                 disabled={settingPrimaryPhotoId === photo.id}
-                                                title="Set as primary"
+                                                title={t('setAsPrimary')}
                                             >
                                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                                     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
@@ -284,7 +285,7 @@
                                             class="photo-action-btn photo-action-delete"
                                             onclick={() => handleDeletePhoto(photo.id)}
                                             disabled={deletingPhotoId === photo.id}
-                                            title="Delete photo"
+                                            title={t('deletePhoto')}
                                         >
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                                 <polyline points="3 6 5 6 21 6" />
@@ -296,14 +297,14 @@
                             {/each}
                         </div>
                     {:else}
-                        <p class="empty-photos">No photos yet</p>
+                        <p class="empty-photos">{t('noPhotos')}</p>
                     {/if}
                     <button
                         class="upload-btn"
                         onclick={() => fileInput?.click()}
                         disabled={isUploadingPhoto}
                     >
-                        {isUploadingPhoto ? 'Uploading...' : '+ Upload Photo'}
+                        {isUploadingPhoto ? t('uploadingPhoto') : `+ ${t('uploadPhoto')}`}
                     </button>
                     <input
                         bind:this={fileInput}
@@ -318,12 +319,12 @@
 
             {#if isLoadingRelationships}
                 <div class="info-item">
-                    <dd class="loading-text">Loading relationships...</dd>
+                    <dd class="loading-text">{t('loadingRelationships')}</dd>
                 </div>
             {:else if relationships}
                 {#if relationships.parents.length > 0}
                     <div class="info-item">
-                        <dt>Parents</dt>
+                        <dt>{t('parents')}</dt>
                         <dd>
                             <ul class="relation-list">
                                 {#each relationships.parents as rel (rel.relationshipId)}
@@ -354,7 +355,7 @@
 
                 {#if relationships.spouses.length > 0}
                     <div class="info-item">
-                        <dt>{relationships.spouses.length === 1 ? 'Spouse' : 'Spouses'}</dt>
+                        <dt>{relationships.spouses.length === 1 ? t('spouse') : t('spouses')}</dt>
                         <dd>
                             <ul class="relation-list">
                                 {#each relationships.spouses as rel (rel.relationshipId)}
@@ -385,7 +386,7 @@
 
                 {#if relationships.children.length > 0}
                     <div class="info-item">
-                        <dt>Children</dt>
+                        <dt>{t('children')}</dt>
                         <dd>
                             <ul class="relation-list">
                                 {#each relationships.children as rel (rel.relationshipId)}
@@ -420,32 +421,32 @@
                             <div class="relationship-type-selector">
                                 <label class="type-option">
                                     <input type="radio" bind:group={selectedRelationType} value="Parent" />
-                                    <span>Parent</span>
+                                    <span>{t('parent')}</span>
                                 </label>
                                 <label class="type-option">
                                     <input type="radio" bind:group={selectedRelationType} value="Child" />
-                                    <span>Child</span>
+                                    <span>{t('child')}</span>
                                 </label>
                                 <label class="type-option">
                                     <input type="radio" bind:group={selectedRelationType} value="Spouse" />
-                                    <span>Spouse</span>
+                                    <span>{t('spouse')}</span>
                                 </label>
                             </div>
                             <PersonSearch
                                 {treeId}
                                 excludePersonId={person.id}
                                 onSelect={handleAddRelationship}
-                                placeholder="Search for person..."
+                                placeholder={t('searchForPerson')}
                             />
                             {#if isSubmitting}
-                                <p class="submitting-text">Adding relationship...</p>
+                                <p class="submitting-text">{t('addingRelationship')}</p>
                             {/if}
                             <button
                                 type="button"
                                 class="cancel-add-btn"
                                 onclick={() => isAddingRelationship = false}
                             >
-                                Cancel
+                                {t('cancel')}
                             </button>
                         </div>
                     {:else}
@@ -454,7 +455,7 @@
                             class="add-relationship-btn"
                             onclick={() => isAddingRelationship = true}
                         >
-                            + Add Relationship
+                            + {t('addRelationship')}
                         </button>
                     {/if}
                 </div>
@@ -464,15 +465,15 @@
         <div class="panel-actions">
             {#if onEdit}
                 <button class="btn btn-secondary w-full" onclick={onEdit}>
-                    Edit Person
+                    {t('editPerson')}
                 </button>
             {/if}
             <a href="/tree/{treeId}?focus={person.id}" class="btn btn-primary w-full">
-                View in Tree
+                {t('viewInTree')}
             </a>
             {#if onDelete}
                 <button class="btn btn-danger w-full" onclick={() => showDeleteConfirm = true}>
-                    Delete Person
+                    {t('deletePerson')}
                 </button>
             {/if}
         </div>
@@ -481,9 +482,9 @@
 
 {#if showDeleteConfirm}
     <ConfirmDialog
-        title="Delete Person"
-        message="Are you sure you want to delete {formatName(person.firstName, person.lastName)}? All photos and relationships for this person will be permanently removed. This action cannot be undone."
-        confirmText="Delete"
+        title={t('deletePerson')}
+        message={t('personDeleteConfirmDetails', { name: formatName(person.firstName, person.lastName) })}
+        confirmText={t('delete')}
         confirmVariant="danger"
         isLoading={isDeleting}
         onConfirm={handleDeletePerson}

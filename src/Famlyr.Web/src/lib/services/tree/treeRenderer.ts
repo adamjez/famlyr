@@ -2,6 +2,7 @@ import { Application, Container, Graphics, Rectangle, Text, TextStyle, Federated
 import type { TreeLayout, TreeNode, TreeConnection, Viewport, LODLevel, FamilyNode } from '$lib/types/tree';
 import { LOD_CONFIGS } from '$lib/types/tree';
 import type { Gender, PersonModel } from '$lib/types/api';
+import { t } from '$lib/i18n.svelte';
 
 const COLORS = {
     nodeMale: 0x525f80,
@@ -829,7 +830,7 @@ export class TreeRenderer {
     }
 
     private formatName(firstName: string | null, lastName: string | null): string {
-        if (!firstName && !lastName) return 'Unknown Person';
+        if (!firstName && !lastName) return t('unknownPerson');
         return [firstName, lastName].filter(Boolean).join(' ');
     }
 
@@ -839,8 +840,8 @@ export class TreeRenderer {
 
         if (!birthYear && !deathYear) return null;
         if (birthYear && deathYear) return `${birthYear} - ${deathYear}`;
-        if (birthYear) return `b. ${birthYear}`;
-        return `d. ${deathYear}`;
+        if (birthYear) return `${t('born')} ${birthYear}`;
+        return `${deathYear}`;
     }
 
     updateSelection(nodeId: string | null): void {

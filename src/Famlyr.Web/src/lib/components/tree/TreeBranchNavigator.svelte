@@ -1,6 +1,7 @@
 <script lang="ts">
     import { buildFamilyBranches, type Branch } from '$lib/services/tree/branchNavigator';
     import type { FamilyTreeModel, PersonModel } from '$lib/types/api';
+    import { t } from '$lib/i18n.svelte';
 
     interface Props {
         tree: FamilyTreeModel;
@@ -28,8 +29,8 @@
                     .slice()
                     .sort((a, b) => (a.birthDate ?? '').localeCompare(b.birthDate ?? ''))[0];
                 const label = key === '__unknown__'
-                    ? 'Unknown surname'
-                    : members[0].lastName?.trim() || 'Unknown surname';
+                    ? t('unknownSurname')
+                    : members[0].lastName?.trim() || t('unknownSurname');
 
                 return {
                     id: key,
@@ -46,7 +47,12 @@
             return buildSurnameBranches(tree.persons);
         }
 
-        return buildFamilyBranches(tree.persons, tree.relationships);
+        return buildFamilyBranches(tree.persons, tree.relationships).map((branch) => ({
+            ...branch,
+            label: branch.label
+                .replaceAll('Unknown name', t('unknownPerson'))
+                .replaceAll('Unknown family', t('unknownSurname'))
+        }));
     });
 
     function selectBranch(branch: Branch) {
@@ -55,17 +61,17 @@
     }
 </script>
 
-<aside class="branch-navigator" aria-label="Tree branches">
+<aside class="branch-navigator" aria-label={t('treeBranches')}>
     <div class="branch-header">
-        <span>Branches</span>
-        <div class="branch-modes" aria-label="Branch grouping">
+        <span>{t('branches')}</span>
+        <div class="branch-modes" aria-label={t('branchGrouping')}>
             <button
                 type="button"
                 class:active={mode === 'surname'}
                 aria-pressed={mode === 'surname'}
                 onclick={() => (mode = 'surname')}
             >
-                Surnames
+                {t('surnames')}
             </button>
             <button
                 type="button"
@@ -73,13 +79,13 @@
                 aria-pressed={mode === 'family'}
                 onclick={() => (mode = 'family')}
             >
-                Root families
+                {t('rootFamilies')}
             </button>
         </div>
         <button
             type="button"
             class="close-button"
-            aria-label="Hide family branches"
+            aria-label={t('hideFamilyBranches')}
             onclick={onClose}
         >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

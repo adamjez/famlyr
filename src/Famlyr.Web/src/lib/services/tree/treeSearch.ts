@@ -103,5 +103,5 @@ function levenshteinDistance(s1: string, s2: string): number {
 function formatFullName(person: PersonModel): string {
 	const first = person.firstName ?? '';
 	const last = person.lastName ?? '';
-	return `${first} ${last}`.trim() || 'Unknown';
+	return `${first} ${last}`.trim();
 }

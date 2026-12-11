@@ -1,5 +1,6 @@
 <script lang="ts">
     import { getToasts, dismissToast } from '$lib/stores/toast.svelte';
+    import { t } from '$lib/i18n.svelte';
 
     const toasts = $derived(getToasts());
 </script>
@@ -9,7 +10,7 @@
         {#each toasts as toast (toast.id)}
             <div class="toast toast-{toast.type}">
                 <span>{toast.message}</span>
-                <button class="toast-close" onclick={() => dismissToast(toast.id)} aria-label="Dismiss">
+                <button class="toast-close" onclick={() => dismissToast(toast.id)} aria-label={t('dismiss')}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <line x1="18" y1="6" x2="6" y2="18" />
                         <line x1="6" y1="6" x2="18" y2="18" />

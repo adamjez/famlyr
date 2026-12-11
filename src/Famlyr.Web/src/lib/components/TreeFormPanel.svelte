@@ -66,7 +66,7 @@
             }
             onSave(result);
         } catch (e) {
-            error = e instanceof Error ? e.message : 'An error occurred';
+            error = e instanceof Error ? e.message : t('anErrorOccurred');
         } finally {
             isSubmitting = false;
         }
