@@ -5,6 +5,7 @@
         calculateLayout,
         createTreeGraphIndex,
         createTreeOverviewLayout,
+        getDescendantIds,
         getFocusLineageIds,
         type TreeGraphIndex
     } from '$lib/services/tree/layoutEngine';
@@ -84,6 +85,7 @@
 
             const layout = untrack(() => {
                 const calculatedLayout = calculateLayout(currentTree, focusId, {
+                    descendantsOnly: treeViewState.focusedPersonDescendantsOnly,
                     expandedNodeIds: expandedIds,
                     lod: currentLOD,
                     graphIndex: currentGraphIndex
@@ -128,6 +130,17 @@
         treeViewState.setFocusPerson(personId);
         recalculateLayout(new Set(), true);
         treeViewState.zoomToFocusedPerson();
+    }
+
+    export function setRootPerson(personId: string) {
+        if (!graphIndex) return;
+
+        treeViewState.setFocusPerson(personId, true);
+        const expandedIds = new Set(getDescendantIds(personId, graphIndex));
+        treeViewState.resetFoldState([...expandedIds]);
+        recalculateLayout(expandedIds, true);
+        treeViewState.fitToScreen();
+        renderer?.updateViewport(treeViewState.viewport);
     }
 
     export function toggleFold(nodeId: string) {
@@ -183,6 +196,7 @@
             && tree.persons.length > COARSE_FULL_TREE_LIMIT
             && currentLOD === 1;
         let layout = calculateLayout(tree, focusPersonId, {
+            descendantsOnly: treeViewState.focusedPersonDescendantsOnly,
             expandedNodeIds: initialExpandedSet,
             lod: currentLOD,
             graphIndex
@@ -198,6 +212,7 @@
         if (fittedLOD !== currentLOD) {
             currentLOD = fittedLOD;
             layout = calculateLayout(tree, focusPersonId, {
+                descendantsOnly: treeViewState.focusedPersonDescendantsOnly,
                 expandedNodeIds: initialExpandedSet,
                 lod: currentLOD,
                 graphIndex

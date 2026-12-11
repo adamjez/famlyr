@@ -24,6 +24,7 @@ function createTreeViewState() {
 
     let selectedPersonId = $state<string | null>(null);
     let focusedPersonId = $state<string | null>(null);
+    let focusedPersonDescendantsOnly = $state(false);
     let expandedNodeIds = $state<Set<string>>(new Set());
 
     let animationFrameId: number | null = null;
@@ -203,6 +204,7 @@ function createTreeViewState() {
         get selectedPerson() { return selectedPerson; },
         get selectedNode() { return selectedNode; },
         get fitZoom() { return fitZoom; },
+        get focusedPersonDescendantsOnly() { return focusedPersonDescendantsOnly; },
         get expandedNodeIds() { return expandedNodeIds; },
 
         setTree(newTree: FamilyTreeModel) {
@@ -253,9 +255,13 @@ function createTreeViewState() {
             selectedPersonId = personId;
         },
 
-        setFocusPerson(personId: string | null) {
-            if (personId === focusedPersonId) return;
+        setFocusPerson(personId: string | null, descendantsOnly = false) {
+            if (
+                personId === focusedPersonId
+                && descendantsOnly === focusedPersonDescendantsOnly
+            ) return;
             focusedPersonId = personId;
+            focusedPersonDescendantsOnly = personId !== null && descendantsOnly;
             expandedNodeIds = new Set();
         },
 

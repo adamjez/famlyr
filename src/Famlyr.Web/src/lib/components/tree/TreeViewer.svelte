@@ -3,9 +3,10 @@
     import TreeControls from './TreeControls.svelte';
     import TreeSearch from './TreeSearch.svelte';
     import TreeMiniMap from './TreeMiniMap.svelte';
-    import TreeBranchNavigator from './TreeBranchNavigator.svelte';
+    import TreeRootViewNavigator from './TreeRootViewNavigator.svelte';
     import PersonDetailPanel from './PersonDetailPanel.svelte';
     import { treeViewState } from '$lib/stores/treeView.svelte';
+    import { t } from '$lib/i18n.svelte';
     import type { FamilyTreeModel, PersonModel } from '$lib/types/api';
 
     interface Props {
@@ -24,7 +25,7 @@
         miniMapVisibilityOverride ?? tree.persons.length <= MINI_MAP_DEFAULT_VISIBILITY_LIMIT
     );
     let showMobileMiniMap = $state(false);
-    let showBranches = $state(false);
+    let showRootViews = $state(false);
     let activeTreeId: string | null = null;
 
     $effect(() => {
@@ -33,12 +34,12 @@
         activeTreeId = tree.id;
         miniMapVisibilityOverride = null;
         showMobileMiniMap = false;
-        showBranches = false;
+        showRootViews = false;
     });
 
     $effect(() => {
         if (treeViewState.selectedPersonId) {
-            showBranches = false;
+            showRootViews = false;
         }
     });
 
@@ -46,20 +47,19 @@
         canvasRef?.setFocusPerson(personId);
     }
 
-    function handleBranchSelect(personId: string) {
-        canvasRef?.setFocusPerson(personId);
-        treeViewState.selectPerson(personId);
+    function handleRootViewSelect(personId: string) {
+        canvasRef?.setRootPerson(personId);
     }
 
-    function handleToggleBranches() {
-        if (showBranches) {
-            showBranches = false;
+    function handleToggleRootViews() {
+        if (showRootViews) {
+            showRootViews = false;
             return;
         }
 
         treeViewState.selectPerson(null);
         showMobileMiniMap = false;
-        showBranches = true;
+        showRootViews = true;
     }
 
     function handleToggleFold(personId: string) {
@@ -103,11 +103,11 @@
         onSelect={handleSearchSelect}
     />
 
-    {#if showBranches}
-        <TreeBranchNavigator
+    {#if showRootViews}
+        <TreeRootViewNavigator
             {tree}
-            onClose={() => (showBranches = false)}
-            onSelect={handleBranchSelect}
+            onClose={() => (showRootViews = false)}
+            onSelect={handleRootViewSelect}
         />
     {/if}
 
@@ -134,7 +134,7 @@
         </button>
     {/if}
 
-    {#if !showBranches && !showMobileMiniMap}
+    {#if !showRootViews && !showMobileMiniMap}
         <div class="mobile-navigation-buttons">
             <button
                 class="mobile-mini-map-toggle"
@@ -142,33 +142,33 @@
                 aria-label="Show mini-map"
                 aria-expanded={showMobileMiniMap}
                 onclick={() => {
-                    showBranches = false;
+                    showRootViews = false;
                     showMobileMiniMap = true;
                 }}
             >
                 Map
             </button>
             <button
-                class="mobile-branches-toggle"
+                class="mobile-root-views-toggle"
                 type="button"
-                aria-label="Show family branches"
-                aria-expanded={showBranches}
-                onclick={handleToggleBranches}
+                aria-label={t('showRootViews')}
+                aria-expanded={showRootViews}
+                onclick={handleToggleRootViews}
             >
-                Branches
+                {t('rootViews')}
             </button>
         </div>
     {/if}
 
-    {#if !showBranches}
+    {#if !showRootViews}
         <button
-            class="branches-toggle"
+            class="root-views-toggle"
             type="button"
-            aria-label="Show family branches"
-            aria-expanded={showBranches}
-            onclick={handleToggleBranches}
+            aria-label={t('showRootViews')}
+            aria-expanded={showRootViews}
+            onclick={handleToggleRootViews}
         >
-            Branches
+            {t('rootViews')}
         </button>
     {/if}
 
@@ -224,7 +224,7 @@
         cursor: pointer;
     }
 
-    .branches-toggle {
+    .root-views-toggle {
         position: absolute;
         left: 16px;
         bottom: 16px;
@@ -244,7 +244,7 @@
         outline-offset: 2px;
     }
 
-    .branches-toggle:focus-visible {
+    .root-views-toggle:focus-visible {
         outline: 2px solid var(--color-primary-500);
         outline-offset: 2px;
     }
@@ -253,7 +253,7 @@
         display: none;
     }
 
-    .mobile-branches-toggle {
+    .mobile-root-views-toggle {
         display: none;
     }
 
@@ -266,7 +266,7 @@
             display: none;
         }
 
-        .branches-toggle {
+        .root-views-toggle {
             display: none;
         }
 
@@ -280,7 +280,7 @@
         }
 
         .mobile-mini-map-toggle,
-        .mobile-branches-toggle {
+        .mobile-root-views-toggle {
             display: block;
             height: 40px;
             padding: 0 12px;
@@ -297,7 +297,7 @@
             outline-offset: 2px;
         }
 
-        .mobile-branches-toggle:focus-visible {
+        .mobile-root-views-toggle:focus-visible {
             outline: 2px solid var(--color-primary-500);
             outline-offset: 2px;
         }

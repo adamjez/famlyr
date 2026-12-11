@@ -96,6 +96,13 @@ export interface FamilyTreeModel {
     relationships: RelationshipModel[];
 }
 
+export interface TreeRootViewModel {
+    id: string;
+    rootPersonId: string;
+    name: string;
+    createdAt: string;
+}
+
 export interface FamilyTreeSummaryModel {
     id: string;
     name: string;
