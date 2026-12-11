@@ -28,6 +28,7 @@ function createTreeViewState() {
     let expandedNodeIds = $state<Set<string>>(new Set());
 
     let animationFrameId: number | null = null;
+    let hasViewportInteraction = false;
 
     const selectedPerson = $derived.by<PersonModel | null>(() => {
         if (!tree || !selectedPersonId) return null;
@@ -213,6 +214,7 @@ function createTreeViewState() {
 
         setTree(newTree: FamilyTreeModel) {
             tree = newTree;
+            hasViewportInteraction = false;
         },
 
         setLayout(newLayout: TreeLayout) {
@@ -225,13 +227,25 @@ function createTreeViewState() {
             fitZoom = calculateFitZoom();
         },
 
+        resizeViewport(width: number, height: number) {
+            viewport = { ...viewport, width, height };
+            fitZoom = calculateFitZoom();
+
+            if (!hasViewportInteraction) {
+                this.fitToScreen();
+                this.zoomToFocusedPerson();
+            }
+        },
+
         pan(deltaX: number, deltaY: number) {
+            hasViewportInteraction = true;
             viewport = { ...viewport, x: viewport.x + deltaX, y: viewport.y + deltaY };
         },
 
         centerViewport(worldX: number, worldY: number) {
             if (viewport.width === 0 || viewport.height === 0) return;
 
+            hasViewportInteraction = true;
             animateViewport(
                 -worldX * viewport.zoom,
                 -worldY * viewport.zoom,
@@ -240,6 +254,7 @@ function createTreeViewState() {
         },
 
         zoom(newZoom: number, centerX?: number, centerY?: number) {
+            hasViewportInteraction = true;
             const minZoom = calculateMinimumZoom();
             const clampedZoom = Math.max(minZoom, Math.min(ZOOM_MAX, newZoom));
             const zoomRatio = clampedZoom / viewport.zoom;
@@ -281,6 +296,7 @@ function createTreeViewState() {
                 animationFrameId = null;
             }
 
+            hasViewportInteraction = false;
             fitZoom = calculateFitZoom();
             const position = calculateFitPosition(fitZoom);
             viewport = { ...viewport, x: position.x, y: position.y, zoom: fitZoom };

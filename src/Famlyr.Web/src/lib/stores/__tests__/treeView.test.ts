@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { treeViewState } from '$lib/stores/treeView.svelte';
 
 describe('tree view zoom limits', () => {
-    it('allows zooming out after fitting a large tree to the screen', () => {
-        treeViewState.setViewport({ width: 1000, height: 800, zoom: 1 });
+    function setWideTree() {
         treeViewState.setLayout({
             nodes: new Map(),
             bounds: {
@@ -18,11 +17,41 @@ describe('tree view zoom limits', () => {
             connections: [],
             familyNodes: new Map()
         });
+    }
+
+    it('allows zooming out after fitting a large tree to the screen', () => {
+        treeViewState.setViewport({ width: 1000, height: 800, zoom: 1 });
+        setWideTree();
         treeViewState.fitToScreen();
         const fitZoom = treeViewState.viewport.zoom;
 
         treeViewState.zoom(fitZoom / 1.2);
 
         expect(treeViewState.viewport.zoom).toBeLessThan(fitZoom);
+    });
+
+    it('recalculates the initial fit when the canvas finishes resizing', () => {
+        setWideTree();
+        treeViewState.setViewport({ width: 500, height: 400 });
+        treeViewState.fitToScreen();
+        treeViewState.resizeViewport(500, 400);
+        const initialZoom = treeViewState.viewport.zoom;
+
+        treeViewState.resizeViewport(1000, 800);
+
+        expect(treeViewState.viewport.zoom).toBeGreaterThan(initialZoom);
+    });
+
+    it('preserves the user zoom when the canvas resizes', () => {
+        setWideTree();
+        treeViewState.setViewport({ width: 1000, height: 800 });
+        treeViewState.fitToScreen();
+        treeViewState.resizeViewport(1000, 800);
+        const userZoom = treeViewState.viewport.zoom / 2;
+        treeViewState.zoom(userZoom);
+
+        treeViewState.resizeViewport(500, 400);
+
+        expect(treeViewState.viewport.zoom).toBe(userZoom);
     });
 });
