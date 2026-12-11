@@ -285,10 +285,10 @@ function createTreeViewState() {
             expandedFamilyIds = new Set();
         },
 
-        zoomToFocusedPerson() {
+        zoomToFocusedPerson(animated = true) {
             if (!focusedPersonId) return;
             const relatedIds = getRelatedNodeIds(focusedPersonId);
-            zoomToGroup(relatedIds, true, focusedPersonId);
+            zoomToGroup(relatedIds, animated, focusedPersonId);
         },
 
         fitToScreen() {

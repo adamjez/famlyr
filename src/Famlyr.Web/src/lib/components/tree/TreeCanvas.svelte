@@ -121,7 +121,8 @@
                     const anchor = anchorId ? layout.nodes.get(anchorId) : null;
                     if (lodChanged && !preserveViewport) {
                         treeViewState.fitToScreen();
-                        treeViewState.zoomToFocusedPerson();
+                        treeViewState.zoomToFocusedPerson(false);
+                        currentLOD = getLODLevel(treeViewState.viewport.zoom);
                     } else if (anchor?.isVisible) {
                         treeViewState.setViewport({
                             x: -(anchor.position.x + anchor.width / 2) * viewport.zoom,
