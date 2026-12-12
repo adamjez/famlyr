@@ -568,14 +568,15 @@ public class PersonController(FamlyrDbContext context, PhotoValidationService ph
         var results = await query
             .Skip(skip)
             .Take(limit + 1)
-            .Select(p => new PersonSearchResultModel
+            .Select(p => new
             {
                 Id = p.Id,
                 FirstName = p.FirstName,
                 LastName = p.LastName,
                 Gender = p.Gender.ToString(),
                 BirthDate = DateHelper.FormatDate(p.BirthYear, p.BirthMonth, p.BirthDay),
-                DeathDate = DateHelper.FormatDate(p.DeathYear, p.DeathMonth, p.DeathDay)
+                DeathDate = DateHelper.FormatDate(p.DeathYear, p.DeathMonth, p.DeathDay),
+                PrimaryPhotoId = p.Photos.Where(ph => ph.IsPrimary).Select(ph => (Guid?)ph.Id).FirstOrDefault()
             })
             .ToListAsync();
 
@@ -583,7 +584,21 @@ public class PersonController(FamlyrDbContext context, PhotoValidationService ph
         if (hasMore)
             results.RemoveAt(results.Count - 1);
 
-        return Ok(new PersonSearchResponse { Persons = results, HasMore = hasMore });
+        var baseUrl = Request.GetBaseUrl();
+        var persons = results.Select(p => new PersonSearchResultModel
+        {
+            Id = p.Id,
+            FirstName = p.FirstName,
+            LastName = p.LastName,
+            Gender = p.Gender,
+            BirthDate = p.BirthDate,
+            DeathDate = p.DeathDate,
+            PrimaryPhotoUrl = p.PrimaryPhotoId.HasValue
+                ? ImageHelper.BuildPhotoUrl(baseUrl, treeId, p.Id, p.PrimaryPhotoId.Value)
+                : null
+        }).ToList();
+
+        return Ok(new PersonSearchResponse { Persons = persons, HasMore = hasMore });
     }
 
     [HttpPost("{personId:guid}/relationships")]

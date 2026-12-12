@@ -38,6 +38,7 @@ export interface PersonSearchResultModel {
     gender: Gender;
     birthDate: string | null;
     deathDate: string | null;
+    primaryPhotoUrl: string | null;
 }
 
 export interface PersonSearchResponse {

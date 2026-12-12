@@ -81,10 +81,7 @@
     }
 
     function toSearchPersonModel(person: PersonSearchResultModel): PersonModel {
-        return {
-            ...person,
-            primaryPhotoUrl: null
-        };
+        return { ...person };
     }
 
     function handlePersonFilter(query: string) {

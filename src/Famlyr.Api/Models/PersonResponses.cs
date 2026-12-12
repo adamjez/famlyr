@@ -30,6 +30,7 @@ public class PersonSearchResultModel
     public required string Gender { get; init; }
     public string? BirthDate { get; init; }
     public string? DeathDate { get; init; }
+    public required string? PrimaryPhotoUrl { get; init; }
 }
 
 public class PersonSearchResponse
