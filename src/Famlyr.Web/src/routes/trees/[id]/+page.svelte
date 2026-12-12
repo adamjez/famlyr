@@ -24,6 +24,7 @@
     let personLoadError = $state(false);
     let personListSentinel = $state<HTMLDivElement | undefined>(undefined);
     let editingPerson: PersonDetailModel | null = $state(null);
+    let personToReturnTo = $state<PersonModel | null>(null);
     let showAddPerson = $state(false);
     let showEditTree = $state(false);
     let showDeleteConfirm = $state(false);
@@ -131,22 +132,44 @@
     }
 
     function closeFormPanel() {
+        const shouldRestorePerson = editingPerson !== null;
         showAddPerson = false;
         editingPerson = null;
+        if (shouldRestorePerson) {
+            selectedPerson = personToReturnTo;
+            personToReturnTo = null;
+        }
     }
 
     async function openEditPerson() {
         if (!selectedPerson) return;
-        const personDetail = await getPerson(data.tree.id, selectedPerson.id);
+        const personToEdit = selectedPerson;
+        const personDetail = await getPerson(data.tree.id, personToEdit.id);
+        personToReturnTo = personToEdit;
         editingPerson = personDetail;
         selectedPerson = null;
     }
 
-    async function handlePersonSaved() {
-        const isEdit = !!editingPerson;
+    function toPersonModel(person: PersonDetailModel): PersonModel {
+        return {
+            id: person.id,
+            firstName: person.firstName,
+            lastName: person.lastName,
+            gender: person.gender as PersonModel['gender'],
+            birthDate: person.birthDate,
+            deathDate: person.deathDate,
+            primaryPhotoUrl: person.photos.find((photo) => photo.isPrimary)?.imageUrl ?? null
+        };
+    }
+
+    async function handlePersonSaved(savedPerson: PersonDetailModel) {
+        const editedPersonId = editingPerson?.id;
         closeFormPanel();
         await refreshPersons();
-        showToast(isEdit ? t('personUpdated') : t('personAdded'));
+        if (editedPersonId) {
+            selectedPerson = persons.find((person) => person.id === editedPersonId) ?? toPersonModel(savedPerson);
+        }
+        showToast(editedPersonId ? t('personUpdated') : t('personAdded'));
     }
 
     function handleSearchSelect(person: PersonModel) {

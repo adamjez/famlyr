@@ -35,6 +35,7 @@ Allow users to create, edit, and delete persons in a family tree. Each person ca
 - [x] Get a person's full details
 - [x] Support inline photo upload during create/edit
 - [x] Notes field with markdown support
+- [x] View saved notes in a person's detail panel
 - [x] All biographical fields are optional (names, dates, gender, notes)
 - [x] Delete photos from a person
 - [x] Set a photo as primary (only one primary per person)

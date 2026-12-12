@@ -259,6 +259,13 @@
                 </div>
             {/if}
 
+            {#if personDetail?.notes}
+                <div class="info-item">
+                    <dt>{t('notes')}</dt>
+                    <dd><div class="notes-content">{personDetail.notes}</div></dd>
+                </div>
+            {/if}
+
             <!-- Photo Gallery -->
             <div class="info-item">
                 <dt>{t('photos')}</dt>
@@ -618,6 +625,16 @@
         margin: 0;
         font-size: 1rem;
         color: var(--color-neutral-900);
+    }
+
+    .notes-content {
+        padding: 12px;
+        border-radius: 8px;
+        background-color: var(--color-neutral-50);
+        font-size: 0.875rem;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
     }
 
     .badge {
