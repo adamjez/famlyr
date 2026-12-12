@@ -210,6 +210,8 @@
                 <PersonSearch
                     {treeId}
                     excludePersonId={person.id}
+                    limit={50}
+                    large
                     placeholder={t('searchForPerson')}
                     onSelect={handleSelectDuplicate}
                 />
@@ -277,7 +279,8 @@
         z-index: 61;
         inset: 50% auto auto 50%;
         transform: translate(-50%, -50%);
-        width: min(94vw, 620px);
+        width: min(94vw, 900px);
+        min-height: min(42vh, 420px);
         max-height: 90vh;
         overflow-y: auto;
         margin: 0;
@@ -372,6 +375,7 @@
     @media (max-width: 520px) {
         .merge-dialog {
             padding: 18px;
+            min-height: 0;
         }
 
         .field-row {

@@ -15,6 +15,7 @@ As a family tree owner, I want to merge duplicate records for the same person so
 ### Functional
 
 - [x] Start a merge from a person's details and search for the duplicate in the same tree.
+- [x] Search all name terms in either order and browse up to 50 matching people in the expanded search dialog.
 - [x] Choose which person ID survives and choose the source for each conflicting field.
 - [x] Merge notes by keeping either value or combining both without repeating identical text.
 - [x] Transfer photos, preserving a single primary photo and order; reject merges that exceed the existing 20-photo limit.

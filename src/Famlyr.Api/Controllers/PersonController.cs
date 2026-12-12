@@ -513,7 +513,8 @@ public class PersonController(FamlyrDbContext context, PhotoValidationService ph
         [FromQuery] Guid? excludePersonId,
         [FromQuery] int limit = 10)
     {
-        if (string.IsNullOrEmpty(q) || q.Length < 2)
+        q = q.Trim();
+        if (q.Length < 2)
             return BadRequest(new ErrorResponse { Code = "QUERY_TOO_SHORT", Message = "Search query must be at least 2 characters" });
 
         var treeExists = await context.FamilyTrees.AnyAsync(t => t.Id == treeId);
@@ -522,13 +523,26 @@ public class PersonController(FamlyrDbContext context, PhotoValidationService ph
 
         limit = Math.Clamp(limit, 1, 50);
 
-        var searchPattern = $"%{q}%";
+        var terms = q.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var query = context.Persons
-            .Where(p => p.FamilyTreeId == treeId)
-            .Where(p => EF.Functions.ILike((p.FirstName ?? "") + " " + (p.LastName ?? ""), searchPattern));
+            .Where(p => p.FamilyTreeId == treeId);
+
+        foreach (var term in terms)
+        {
+            var searchPattern = $"%{term}%";
+            query = query.Where(p =>
+                EF.Functions.ILike(p.FirstName ?? "", searchPattern) ||
+                EF.Functions.ILike(p.LastName ?? "", searchPattern));
+        }
 
         if (excludePersonId.HasValue)
             query = query.Where(p => p.Id != excludePersonId.Value);
+
+        query = query
+            .OrderByDescending(p => EF.Functions.ILike((p.FirstName ?? "") + " " + (p.LastName ?? ""), q))
+            .ThenBy(p => p.LastName)
+            .ThenBy(p => p.FirstName)
+            .ThenBy(p => p.Id);
 
         var results = await query
             .Take(limit)

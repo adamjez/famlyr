@@ -6,16 +6,19 @@
     interface Props {
         treeId: string;
         excludePersonId?: string;
+        limit?: number;
+        large?: boolean;
         onSelect: (person: PersonSearchResultModel) => void;
         placeholder?: string;
     }
 
-    let { treeId, excludePersonId, onSelect, placeholder }: Props = $props();
+    let { treeId, excludePersonId, limit, large = false, onSelect, placeholder }: Props = $props();
     const searchPlaceholder = $derived(placeholder ?? t('searchForPerson'));
 
     let query = $state('');
     let results = $state<PersonSearchResultModel[]>([]);
     let isSearching = $state(false);
+    let searchFailed = $state(false);
     let showDropdown = $state(false);
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -34,6 +37,13 @@
         return `(${birth}-)`;
     }
 
+    function formatGender(gender: string): string {
+        if (gender === 'Male') return t('male');
+        if (gender === 'Female') return t('female');
+        if (gender === 'Other') return t('other');
+        return t('unknownGender');
+    }
+
     async function performSearch() {
         if (query.trim().length < 2) {
             results = [];
@@ -41,10 +51,12 @@
             return;
         }
         try {
-            const response = await searchPersons(treeId, query, { excludePersonId });
+            const response = await searchPersons(treeId, query, { excludePersonId, limit });
             results = response.persons;
+            searchFailed = false;
         } catch {
             results = [];
+            searchFailed = true;
         } finally {
             isSearching = false;
         }
@@ -52,6 +64,7 @@
 
     function handleInput() {
         showDropdown = true;
+        searchFailed = false;
         if (debounceTimer) {
             clearTimeout(debounceTimer);
         }
@@ -81,7 +94,7 @@
     }
 </script>
 
-<div class="person-search">
+<div class="person-search" class:person-search-large={large}>
     <input
         type="text"
         bind:value={query}
@@ -96,6 +109,8 @@
         <div class="search-dropdown">
             {#if isSearching}
                 <div class="search-status">{t('searching')}</div>
+            {:else if searchFailed}
+                <div class="search-status">{t('searchFailed')}</div>
             {:else if results.length === 0 && query.trim().length >= 2}
                 <div class="search-status">{t('noResults')}</div>
             {:else}
@@ -106,7 +121,7 @@
                         onclick={() => handleSelect(person)}
                     >
                         <span class="result-name">{formatName(person)}</span>
-                        <span class="result-years">{formatYears(person)}</span>
+                        <span class="result-details">{formatYears(person)} · {formatGender(person.gender)}</span>
                     </button>
                 {/each}
             {/if}
@@ -185,12 +200,26 @@
         border-radius: 8px;
     }
 
+    .person-search-large .search-input {
+        padding: 14px 16px;
+        font-size: 1rem;
+    }
+
+    .person-search-large .search-dropdown {
+        max-height: min(45vh, 360px);
+    }
+
+    .person-search-large .search-result {
+        min-height: 52px;
+        padding: 12px 16px;
+    }
+
     .result-name {
         font-size: 0.875rem;
         color: var(--color-neutral-900);
     }
 
-    .result-years {
+    .result-details {
         font-size: 0.75rem;
         color: var(--color-neutral-500);
     }
