@@ -34,6 +34,10 @@ Famlyr is a family tree application for creating, managing, and visualizing line
 dotnet run --project src/Famlyr.AppHost
 ```
 
+### Verify tree layout changes
+
+Use the [tree layout verification skill](.claude/skills/verify-tree-layout/SKILL.md) to run the app, import the 10,000-person test tree, and open it in the browser.
+
 ### Run tests
 ```bash
 dotnet test
