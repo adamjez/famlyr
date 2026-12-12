@@ -60,7 +60,7 @@ function expectExistingPositionsPreserved(
     }
 }
 
-function expectNoOverlaps(layout: ReturnType<typeof calculateLayout>) {
+function expectNoOverlaps(layout: ReturnType<typeof calculateLayout>, context = '') {
     const byLayer = new Map<number, TreeNode[]>();
     for (const node of visibleNodes(layout)) {
         const layer = byLayer.get(node.layer) ?? [];
@@ -71,7 +71,10 @@ function expectNoOverlaps(layout: ReturnType<typeof calculateLayout>) {
     for (const nodes of byLayer.values()) {
         const ordered = [...nodes].sort((a, b) => a.position.x - b.position.x);
         for (let index = 1; index < ordered.length; index++) {
-            expect(ordered[index].position.x).toBeGreaterThanOrEqual(
+            expect(
+                ordered[index].position.x,
+                `${context}: ${ordered[index - 1].id} overlaps ${ordered[index].id}`
+            ).toBeGreaterThanOrEqual(
                 ordered[index - 1].position.x + ordered[index - 1].width
             );
         }
@@ -84,6 +87,26 @@ function childCenter(layout: ReturnType<typeof calculateLayout>, parentId: strin
 }
 
 describe('layout stability during folding', () => {
+    it('avoids overlaps after each sequential branch expansion in a 10,000-person tree', () => {
+        const familyTree = createLargeTree();
+        const graphIndex = createTreeGraphIndex(familyTree);
+        const expandedFamilyIds = expandedGroupsThroughDepth(1);
+        const createOverview = () => createTreeOverviewLayout(
+            calculateLayout(familyTree, null, {
+                expandedFamilyIds,
+                graphIndex,
+                lod: 1
+            })
+        );
+
+        let layout = createOverview();
+        for (let parentIndex = 5; parentIndex <= 20; parentIndex++) {
+            expandedFamilyIds.add(`family-single-person-${parentIndex}`);
+            layout = stabilizeLayout(layout, createOverview());
+            expectNoOverlaps(layout, `after expanding ${parentIndex}`);
+        }
+    });
+
     it('keeps visible people in place while expanding and collapsing branches in a 10,000-person tree', () => {
         const familyTree = createLargeTree();
         const graphIndex = createTreeGraphIndex(familyTree);

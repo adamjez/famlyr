@@ -1643,6 +1643,73 @@ export function stabilizeLayout(previousLayout: TreeLayout, nextLayout: TreeLayo
         }
     }
 
+    const shiftVisibleSubtree = (rootIds: string[], offset: number): void => {
+        const stack = [...rootIds];
+        const shifted = new Set<string>();
+        while (stack.length > 0) {
+            const nodeId = stack.pop()!;
+            if (shifted.has(nodeId)) continue;
+            shifted.add(nodeId);
+
+            const node = nextLayout.nodes.get(nodeId);
+            if (!node?.isVisible) continue;
+            node.position = { ...node.position, x: node.position.x + offset };
+            stack.push(...node.spouseIds, ...node.childIds);
+        }
+    };
+
+    const visibleNodesByLayer = new Map<number, TreeNode[]>();
+    for (const node of nextLayout.nodes.values()) {
+        if (!node.isVisible) continue;
+        const layer = visibleNodesByLayer.get(node.layer) ?? [];
+        layer.push(node);
+        visibleNodesByLayer.set(node.layer, layer);
+    }
+
+    for (const [layerId, layerNodes] of [...visibleNodesByLayer].sort(([a], [b]) => a - b)) {
+        const layerNodeIds = new Set(layerNodes.map(node => node.id));
+        const visited = new Set<string>();
+        const spouseGroups: TreeNode[][] = [];
+        for (const node of layerNodes) {
+            if (visited.has(node.id)) continue;
+
+            const group: TreeNode[] = [];
+            const stack = [node];
+            while (stack.length > 0) {
+                const spouse = stack.pop()!;
+                if (visited.has(spouse.id)) continue;
+                visited.add(spouse.id);
+                group.push(spouse);
+
+                for (const spouseId of spouse.spouseIds) {
+                    if (!layerNodeIds.has(spouseId) || visited.has(spouseId)) continue;
+                    const spouseNode = nextLayout.nodes.get(spouseId);
+                    if (spouseNode?.layer === layerId) stack.push(spouseNode);
+                }
+            }
+            spouseGroups.push(group);
+        }
+
+        spouseGroups.sort((a, b) =>
+            Math.min(...a.map(node => node.position.x)) - Math.min(...b.map(node => node.position.x))
+        );
+        let rightEdge = Number.NEGATIVE_INFINITY;
+        for (const group of spouseGroups) {
+            const leftEdge = Math.min(...group.map(node => node.position.x));
+            if (leftEdge < rightEdge + gap) {
+                shiftVisibleSubtree(
+                    group.map(node => node.id),
+                    rightEdge + gap - leftEdge
+                );
+            }
+
+            rightEdge = Math.max(
+                rightEdge,
+                ...group.map(node => node.position.x + node.width)
+            );
+        }
+    }
+
     for (const familyNode of nextLayout.familyNodes.values()) {
         const children = familyNode.childIds
             .map(id => nextLayout.nodes.get(id))
