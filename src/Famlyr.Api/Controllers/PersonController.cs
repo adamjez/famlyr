@@ -437,6 +437,7 @@ public class PersonController(FamlyrDbContext context, PhotoValidationService ph
             return NotFound();
 
         var mimeType = ImageHelper.DetectMimeType(imageData);
+        Response.Headers.Vary = "Origin";
         Response.Headers.CacheControl = "public, max-age=31536000, immutable";
         return File(imageData, mimeType);
     }
