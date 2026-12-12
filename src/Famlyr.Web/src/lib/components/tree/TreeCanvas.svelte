@@ -350,7 +350,9 @@
         containerElement?.removeEventListener('touchcancel', handleTouchEnd);
         layoutWorker?.destroy();
         layoutWorker = null;
-        renderer?.destroy();
+        void renderer?.destroy().catch((error) => {
+            console.error('Failed to unload family tree photo assets', error);
+        });
         renderer = null;
     });
 

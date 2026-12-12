@@ -54,6 +54,8 @@ export class TreeRenderer {
     private highlightedParentIds: Set<string> = new Set();
     private highlightedChildIds: Set<string> = new Set();
     private photoTextures: Map<string, Texture> = new Map();
+    private photoAssetUrls = new Set<string>();
+    private pendingPhotoLoads = new Set<Promise<void>>();
     private photoContainers: Map<string, Container> = new Map();
     private currentLOD: LODLevel = 3;
     private viewport: Viewport = { x: 0, y: 0, zoom: 1, width: 0, height: 0 };
@@ -62,6 +64,7 @@ export class TreeRenderer {
     private renderCoverage: WorldBounds | null = null;
     private transitionAnimationFrameId: number | null = null;
     private transitioningNodeIds: Set<string> | null = null;
+    private isDestroyed = false;
 
     constructor(options: TreeRendererOptions = {}) {
         this.options = options;
@@ -814,7 +817,7 @@ export class TreeRenderer {
     }
 
     private renderPhoto(container: Container, person: PersonModel, x: number, y: number, size: number): void {
-        if (!person.primaryPhotoUrl) return;
+        if (!person.primaryPhotoUrl || this.isDestroyed) return;
 
         // Check if texture is already loaded
         const cachedTexture = this.photoTextures.get(person.id);
@@ -830,7 +833,11 @@ export class TreeRenderer {
         // Load texture asynchronously
         const photoUrl = person.primaryPhotoUrl;
         const personId = person.id;
-        Assets.load(photoUrl).then((texture: Texture) => {
+        let loadPromise: Promise<void>;
+        loadPromise = Assets.load<Texture>(photoUrl).then((texture) => {
+            this.photoAssetUrls.add(photoUrl);
+            if (this.isDestroyed) return;
+
             this.photoTextures.set(personId, texture);
             // Targeted update: only update this node's photo container
             const photoContainer = this.photoContainers.get(personId);
@@ -840,7 +847,10 @@ export class TreeRenderer {
             }
         }).catch(() => {
             // Failed to load, placeholder remains
+        }).finally(() => {
+            this.pendingPhotoLoads.delete(loadPromise);
         });
+        this.pendingPhotoLoads.add(loadPromise);
     }
 
     private renderPhotoSprite(container: Container, texture: Texture, x: number, y: number, size: number): void {
@@ -1040,24 +1050,27 @@ export class TreeRenderer {
         this.app.renderer.resize(width, height);
     }
 
-    destroy(): void {
+    async destroy(): Promise<void> {
+        if (this.isDestroyed) return;
+        this.isDestroyed = true;
+
         if (this.transitionAnimationFrameId !== null) {
             cancelAnimationFrame(this.transitionAnimationFrameId);
             this.transitionAnimationFrameId = null;
         }
 
-        // Clean up photo textures
-        for (const texture of this.photoTextures.values()) {
-            texture.destroy();
-        }
         this.photoTextures.clear();
 
-        this.app?.destroy(true, { children: true, texture: true });
+        this.app?.destroy(true, { children: true, texture: false });
         this.app = null;
         this.treeContainer = null;
         this.nodeSprites.clear();
         this.spatialCells.clear();
         this.spatialNodes = [];
         this.renderCoverage = null;
+
+        await Promise.all(this.pendingPhotoLoads);
+        await Promise.all([...this.photoAssetUrls].map((url) => Assets.unload(url)));
+        this.photoAssetUrls.clear();
     }
 }
