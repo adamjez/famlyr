@@ -254,15 +254,15 @@
                 {@const duplicatePrimaryPhoto = duplicatePerson.photos.find(photo => photo.isPrimary)}
                 <p>{t('chooseSurvivingPerson')}</p>
                 <div class="person-options">
-                    <label class="person-card" class:person-card-active={keepPersonId === currentPerson.id}>
-                        <div class="person-card-header">
+                    <div class="person-card" class:person-card-active={keepPersonId === currentPerson.id}>
+                        <label class="person-card-header">
                             <input type="radio" name="survivor" value={currentPerson.id} bind:group={keepPersonId} />
                             <div>
                                 <span class="record-label">{t('currentPerson')}</span>
                                 <h3>{formatName(currentPerson)}</h3>
                                 <span class="record-id">{t('recordId', { id: shortId(currentPerson.id) })}</span>
                             </div>
-                        </div>
+                        </label>
                         <div class="person-card-content">
                             {#if currentPrimaryPhoto}
                                 <img src={currentPrimaryPhoto.imageUrl} alt={formatName(currentPerson)} />
@@ -278,16 +278,24 @@
                                 <div><dt>{t('children')}</dt><dd>{summarizePeople(currentRelationships?.children.map(item => item.person) ?? [])}</dd></div>
                             </dl>
                         </div>
-                    </label>
-                    <label class="person-card" class:person-card-active={keepPersonId === duplicatePerson.id}>
-                        <div class="person-card-header">
+                        {#if currentPerson.notes}
+                            <details class="person-notes">
+                                <summary>{t('notes')} - {t('expandToView')}</summary>
+                                <div class="person-notes-content">{currentPerson.notes}</div>
+                            </details>
+                        {:else}
+                            <p class="person-notes-empty"><strong>{t('notes')}:</strong> {t('notRecorded')}</p>
+                        {/if}
+                    </div>
+                    <div class="person-card" class:person-card-active={keepPersonId === duplicatePerson.id}>
+                        <label class="person-card-header">
                             <input type="radio" name="survivor" value={duplicatePerson.id} bind:group={keepPersonId} />
                             <div>
                                 <span class="record-label">{t('matchedPerson')}</span>
                                 <h3>{formatName(duplicatePerson)}</h3>
                                 <span class="record-id">{t('recordId', { id: shortId(duplicatePerson.id) })}</span>
                             </div>
-                        </div>
+                        </label>
                         <div class="person-card-content">
                             {#if duplicatePrimaryPhoto}
                                 <img src={duplicatePrimaryPhoto.imageUrl} alt={formatName(duplicatePerson)} />
@@ -303,7 +311,15 @@
                                 <div><dt>{t('children')}</dt><dd>{summarizePeople(duplicateRelationships?.children.map(item => item.person) ?? [])}</dd></div>
                             </dl>
                         </div>
-                    </label>
+                        {#if duplicatePerson.notes}
+                            <details class="person-notes">
+                                <summary>{t('notes')} - {t('expandToView')}</summary>
+                                <div class="person-notes-content">{duplicatePerson.notes}</div>
+                            </details>
+                        {:else}
+                            <p class="person-notes-empty"><strong>{t('notes')}:</strong> {t('notRecorded')}</p>
+                        {/if}
+                    </div>
                 </div>
 
                 <div class="field-list">
@@ -415,7 +431,6 @@
         border: 1px solid var(--color-neutral-200);
         border-radius: 10px;
         background: white;
-        cursor: pointer;
     }
 
     .person-card-active {
@@ -427,6 +442,7 @@
         display: flex;
         align-items: flex-start;
         gap: 10px;
+        cursor: pointer;
     }
 
     .person-card-header h3 {
@@ -482,6 +498,29 @@
         margin: 2px 0 0;
         overflow-wrap: anywhere;
         font-size: 0.8rem;
+    }
+
+    .person-notes,
+    .person-notes-empty {
+        margin: 12px 0 0;
+        padding-top: 10px;
+        border-top: 1px solid var(--color-neutral-200);
+        font-size: 0.8125rem;
+    }
+
+    .person-notes summary {
+        color: var(--color-neutral-700);
+        font-weight: 500;
+        cursor: pointer;
+    }
+
+    .person-notes-content {
+        max-height: 140px;
+        margin-top: 8px;
+        overflow: auto;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        color: var(--color-neutral-700);
     }
 
     .field-row select {
