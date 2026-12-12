@@ -532,14 +532,30 @@ public class PersonController(FamlyrDbContext context, PhotoValidationService ph
             var searchPattern = $"%{term}%";
             query = query.Where(p =>
                 EF.Functions.ILike(p.FirstName ?? "", searchPattern) ||
-                EF.Functions.ILike(p.LastName ?? "", searchPattern));
+                EF.Functions.ILike(p.LastName ?? "", searchPattern) ||
+                (term.Length >= 3 &&
+                    (EF.Functions.TrigramsAreSimilar(p.FirstName ?? "", term) ||
+                     EF.Functions.TrigramsAreSimilar(p.LastName ?? "", term))));
         }
 
         if (excludePersonId.HasValue)
             query = query.Where(p => p.Id != excludePersonId.Value);
 
-        query = query
+        var orderedQuery = query
             .OrderByDescending(p => EF.Functions.ILike((p.FirstName ?? "") + " " + (p.LastName ?? ""), q))
+            .ThenByDescending(p => EF.Functions.ILike(
+                (p.FirstName ?? "") + " " + (p.LastName ?? ""),
+                $"%{q}%"));
+
+        foreach (var term in terms.Where(term => term.Length >= 3))
+        {
+            orderedQuery = orderedQuery
+                .ThenByDescending(p => Math.Max(
+                    EF.Functions.TrigramsSimilarity(p.FirstName ?? "", term),
+                    EF.Functions.TrigramsSimilarity(p.LastName ?? "", term)));
+        }
+
+        query = orderedQuery
             .ThenBy(p => p.LastName)
             .ThenBy(p => p.FirstName)
             .ThenBy(p => p.Id);
