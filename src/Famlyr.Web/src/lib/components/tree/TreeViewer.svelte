@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { goto, invalidateAll } from '$app/navigation';
     import TreeCanvas from './TreeCanvas.svelte';
     import TreeControls from './TreeControls.svelte';
     import TreeSearch from './TreeSearch.svelte';
@@ -64,6 +65,11 @@
 
     function handleToggleFold(personId: string) {
         canvasRef?.toggleFold(personId);
+    }
+
+    async function handlePersonMerged(personId: string) {
+        await goto(`/tree/${tree.id}?focus=${encodeURIComponent(personId)}`, { replaceState: true });
+        await invalidateAll();
     }
 
     function handleShowWholeTree() {
@@ -180,6 +186,7 @@
             onClose={() => treeViewState.selectPerson(null)}
             onFocus={handleFocus}
             onToggleFold={handleToggleFold}
+            onMerge={handlePersonMerged}
         />
     {/if}
 </div>

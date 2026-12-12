@@ -3,6 +3,7 @@
     import type { TreeNode } from '$lib/types/tree';
     import { treeViewState } from '$lib/stores/treeView.svelte';
     import { getLocale, t } from '$lib/i18n.svelte';
+    import PersonMergeDialog from '../PersonMergeDialog.svelte';
 
     interface Props {
         person: PersonModel;
@@ -11,9 +12,11 @@
         onClose: () => void;
         onFocus: (personId: string) => void;
         onToggleFold: (familyId: string) => void;
+        onMerge: (personId: string) => void;
     }
 
-    let { person, node, tree, onClose, onFocus, onToggleFold }: Props = $props();
+    let { person, node, tree, onClose, onFocus, onToggleFold, onMerge }: Props = $props();
+    let showMergeDialog = $state(false);
 
     const isFocused = $derived(treeViewState.focusedPersonId === person.id);
 
@@ -124,6 +127,9 @@
                     : `${t('expandDescendants')} (${formatDescendantCount(group.childCount)})`}
             </button>
         {/each}
+        <button class="action-btn" onclick={() => showMergeDialog = true}>
+            {t('mergePersons')}
+        </button>
     </div>
 
     <div class="panel-content">
@@ -189,6 +195,15 @@
         </dl>
     </div>
 </div>
+
+{#if showMergeDialog}
+    <PersonMergeDialog
+        {person}
+        treeId={tree.id}
+        onCancel={() => showMergeDialog = false}
+        onMerged={onMerge}
+    />
+{/if}
 
 <style>
     .detail-panel {

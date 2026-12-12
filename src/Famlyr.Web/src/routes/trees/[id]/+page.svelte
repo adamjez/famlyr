@@ -164,6 +164,15 @@
         await refreshPersons();
     }
 
+    async function handlePersonMerged(personId: string) {
+        selectedPerson = null;
+        await refreshPersons();
+        const mergedPerson = persons.find((person) => person.id === personId);
+        if (mergedPerson) {
+            selectedPerson = mergedPerson;
+        }
+    }
+
     async function handleDeleteTree() {
         isDeleting = true;
         try {
@@ -346,6 +355,7 @@
         onEdit={openEditPerson}
         onRelationshipChange={() => invalidateAll()}
         onDelete={handlePersonDeleted}
+        onMerge={handlePersonMerged}
     />
 {/if}
 

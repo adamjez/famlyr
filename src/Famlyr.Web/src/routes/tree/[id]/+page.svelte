@@ -44,7 +44,7 @@
     </header>
 
     {#if TreeViewer}
-        {#key focusPersonId}
+        {#key `${focusPersonId ?? ''}:${data.tree.persons.length}`}
             <TreeViewer tree={data.tree} initialFocusPersonId={focusPersonId} />
         {/key}
     {:else}

@@ -77,6 +77,26 @@ export async function deletePerson(treeId: string, personId: string): Promise<vo
     return api.delete(`/api/trees/${treeId}/persons/${personId}`);
 }
 
+export interface MergePersonsData {
+    duplicatePersonId: string;
+    useDuplicateFirstName: boolean;
+    useDuplicateLastName: boolean;
+    useDuplicateBirthName: boolean;
+    useDuplicateGender: boolean;
+    useDuplicateBirthDate: boolean;
+    useDuplicateDeathDate: boolean;
+    useDuplicateNotes: boolean;
+    combineNotes: boolean;
+}
+
+export async function mergePersons(
+    treeId: string,
+    keepPersonId: string,
+    data: MergePersonsData
+): Promise<PersonDetailModel> {
+    return api.post<PersonDetailModel>(`/api/trees/${treeId}/persons/${keepPersonId}/merge`, data);
+}
+
 export async function getPerson(treeId: string, personId: string): Promise<PersonDetailModel> {
     return api.get<PersonDetailModel>(`/api/trees/${treeId}/persons/${personId}`);
 }

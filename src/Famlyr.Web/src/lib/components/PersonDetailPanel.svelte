@@ -4,6 +4,7 @@
     import { showToast } from '$lib/stores/toast.svelte';
     import PersonSearch from './PersonSearch.svelte';
     import ConfirmDialog from './ConfirmDialog.svelte';
+    import PersonMergeDialog from './PersonMergeDialog.svelte';
     import { getLocale, t } from '$lib/i18n.svelte';
 
     interface Props {
@@ -14,9 +15,10 @@
         onEdit?: () => void;
         onRelationshipChange?: () => void;
         onDelete?: () => void;
+        onMerge?: (personId: string) => void;
     }
 
-    let { person, treeId, onClose, onSelectPerson, onEdit, onRelationshipChange, onDelete }: Props = $props();
+    let { person, treeId, onClose, onSelectPerson, onEdit, onRelationshipChange, onDelete, onMerge }: Props = $props();
 
     let relationships = $state<PersonRelationshipsResponse | null>(null);
     let isLoadingRelationships = $state(true);
@@ -31,6 +33,7 @@
     let fileInput: HTMLInputElement | null = $state(null);
     let showDeleteConfirm = $state(false);
     let isDeleting = $state(false);
+    let showMergeDialog = $state(false);
 
     const excludePersonIds = $derived(() => {
         if (!relationships) return [person.id];
@@ -476,6 +479,9 @@
                     {t('deletePerson')}
                 </button>
             {/if}
+            <button class="btn btn-secondary w-full" onclick={() => showMergeDialog = true}>
+                {t('mergePersons')}
+            </button>
         </div>
     </div>
 </div>
@@ -489,6 +495,18 @@
         isLoading={isDeleting}
         onConfirm={handleDeletePerson}
         onCancel={() => showDeleteConfirm = false}
+    />
+{/if}
+
+{#if showMergeDialog}
+    <PersonMergeDialog
+        {person}
+        {treeId}
+        onCancel={() => showMergeDialog = false}
+        onMerged={(personId) => {
+            showMergeDialog = false;
+            onMerge?.(personId);
+        }}
     />
 {/if}
 

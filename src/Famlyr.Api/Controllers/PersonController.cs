@@ -229,6 +229,152 @@ public class PersonController(FamlyrDbContext context, PhotoValidationService ph
         return NoContent();
     }
 
+    [HttpPost("{keepPersonId:guid}/merge")]
+    public async Task<ActionResult<PersonDetailModel>> MergePersons(
+        Guid treeId,
+        Guid keepPersonId,
+        [FromBody] MergePersonsRequest request)
+    {
+        var treeExists = await context.FamilyTrees.AnyAsync(t => t.Id == treeId);
+        if (!treeExists)
+            return NotFound(new ErrorResponse { Code = "TREE_NOT_FOUND", Message = "Family tree not found" });
+
+        if (keepPersonId == request.DuplicatePersonId)
+            return BadRequest(new ErrorResponse { Code = "SAME_PERSON", Message = "Cannot merge a person with itself" });
+
+        var people = await context.Persons
+            .Include(p => p.Photos)
+            .Where(p => p.FamilyTreeId == treeId &&
+                        (p.Id == keepPersonId || p.Id == request.DuplicatePersonId))
+            .ToListAsync();
+        var keepPerson = people.FirstOrDefault(p => p.Id == keepPersonId);
+        var duplicatePerson = people.FirstOrDefault(p => p.Id == request.DuplicatePersonId);
+
+        if (keepPerson is null || duplicatePerson is null)
+            return NotFound(new ErrorResponse { Code = "PERSON_NOT_FOUND", Message = "Person not found in this family tree" });
+
+        if (keepPerson.Photos.Count + duplicatePerson.Photos.Count > 20)
+            return BadRequest(new ErrorResponse
+            {
+                Code = "TOO_MANY_PHOTOS",
+                Message = "The combined person cannot have more than 20 photos. Remove photos before merging."
+            });
+
+        var birthSource = request.UseDuplicateBirthDate ? duplicatePerson : keepPerson;
+        var deathSource = request.UseDuplicateDeathDate ? duplicatePerson : keepPerson;
+        if (!DateHelper.IsValidDeathAfterBirth(birthSource.BirthYear, deathSource.DeathYear))
+            return BadRequest(new ErrorResponse { Code = "DEATH_BEFORE_BIRTH", Message = "deathDate year is before birthDate year" });
+
+        string? mergedNotes;
+        if (request.CombineNotes)
+        {
+            var notes = new[] { keepPerson.Notes, duplicatePerson.Notes }
+                .Where(note => !string.IsNullOrWhiteSpace(note))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            mergedNotes = notes.Length == 0 ? null : string.Join("\n\n", notes);
+        }
+        else
+        {
+            mergedNotes = request.UseDuplicateNotes ? duplicatePerson.Notes : keepPerson.Notes;
+        }
+
+        if (mergedNotes?.Length > 10000)
+            return BadRequest(new ErrorResponse { Code = "NOTES_TOO_LONG", Message = "Combined notes exceed 10,000 characters" });
+
+        var relationships = await context.Relationships
+            .Where(r => r.SubjectId == keepPersonId || r.RelativeId == keepPersonId ||
+                        r.SubjectId == request.DuplicatePersonId || r.RelativeId == request.DuplicatePersonId)
+            .OrderBy(r => r.SubjectId == keepPersonId || r.RelativeId == keepPersonId ? 0 : 1)
+            .ToListAsync();
+        var normalizedRelationships = new List<(Relationship Relationship, Guid SubjectId, Guid RelativeId)>();
+        var relationshipsToRemove = new List<Relationship>();
+        var seenRelationships = new HashSet<(RelationshipType Type, Guid SubjectId, Guid RelativeId)>();
+
+        foreach (var relationship in relationships)
+        {
+            var subjectId = relationship.SubjectId == request.DuplicatePersonId ? keepPersonId : relationship.SubjectId;
+            var relativeId = relationship.RelativeId == request.DuplicatePersonId ? keepPersonId : relationship.RelativeId;
+            if (subjectId == relativeId)
+            {
+                relationshipsToRemove.Add(relationship);
+                continue;
+            }
+
+            var keySubjectId = subjectId;
+            var keyRelativeId = relativeId;
+            if (relationship.Type == RelationshipType.Spouse && keySubjectId.CompareTo(keyRelativeId) > 0)
+                (keySubjectId, keyRelativeId) = (keyRelativeId, keySubjectId);
+
+            if (!seenRelationships.Add((relationship.Type, keySubjectId, keyRelativeId)))
+            {
+                relationshipsToRemove.Add(relationship);
+                continue;
+            }
+
+            normalizedRelationships.Add((relationship, subjectId, relativeId));
+        }
+
+        var parentCount = normalizedRelationships
+            .Where(item => item.Relationship.Type == RelationshipType.Parent && item.SubjectId == keepPersonId)
+            .Select(item => item.RelativeId)
+            .Distinct()
+            .Count();
+        if (parentCount > 2)
+            return BadRequest(new ErrorResponse
+            {
+                Code = "MAX_PARENTS_EXCEEDED",
+                Message = "The merged person would have more than 2 parents"
+            });
+
+        var photos = keepPerson.Photos
+            .Concat(duplicatePerson.Photos)
+            .OrderBy(photo => photo.PersonId == keepPersonId ? 0 : 1)
+            .ThenBy(photo => photo.Order)
+            .ThenBy(photo => photo.CreatedAt)
+            .ToList();
+        var primaryPhoto = photos.FirstOrDefault(photo => photo.PersonId == keepPersonId && photo.IsPrimary)
+                           ?? photos.FirstOrDefault(photo => photo.PersonId == request.DuplicatePersonId && photo.IsPrimary)
+                           ?? photos.FirstOrDefault();
+
+        keepPerson.FirstName = request.UseDuplicateFirstName ? duplicatePerson.FirstName : keepPerson.FirstName;
+        keepPerson.LastName = request.UseDuplicateLastName ? duplicatePerson.LastName : keepPerson.LastName;
+        keepPerson.BirthName = request.UseDuplicateBirthName ? duplicatePerson.BirthName : keepPerson.BirthName;
+        keepPerson.Gender = request.UseDuplicateGender ? duplicatePerson.Gender : keepPerson.Gender;
+        keepPerson.BirthYear = birthSource.BirthYear;
+        keepPerson.BirthMonth = birthSource.BirthMonth;
+        keepPerson.BirthDay = birthSource.BirthDay;
+        keepPerson.DeathYear = deathSource.DeathYear;
+        keepPerson.DeathMonth = deathSource.DeathMonth;
+        keepPerson.DeathDay = deathSource.DeathDay;
+        keepPerson.Notes = mergedNotes;
+
+        for (var index = 0; index < photos.Count; index++)
+        {
+            photos[index].PersonId = keepPersonId;
+            photos[index].Order = index;
+            photos[index].IsPrimary = photos[index] == primaryPhoto;
+        }
+
+        foreach (var (relationship, subjectId, relativeId) in normalizedRelationships)
+        {
+            relationship.SubjectId = subjectId;
+            relationship.RelativeId = relativeId;
+        }
+        context.Relationships.RemoveRange(relationshipsToRemove);
+
+        var rootViews = await context.TreeRootViews
+            .Where(view => view.RootPersonId == request.DuplicatePersonId && view.FamilyTreeId == treeId)
+            .ToListAsync();
+        foreach (var rootView in rootViews)
+            rootView.RootPersonId = keepPersonId;
+
+        context.Persons.Remove(duplicatePerson);
+        await context.SaveChangesAsync();
+
+        return Ok(MapToDetailModel(keepPerson, treeId, Request.GetBaseUrl()));
+    }
+
     [HttpGet("{personId:guid}")]
     public async Task<ActionResult<PersonDetailModel>> GetPerson(Guid treeId, Guid personId)
     {

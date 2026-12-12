@@ -24,6 +24,19 @@ public class UpdatePersonRequest
     public IFormFileCollection? Photos { get; init; }
 }
 
+public class MergePersonsRequest
+{
+    public required Guid DuplicatePersonId { get; init; }
+    public bool UseDuplicateFirstName { get; init; }
+    public bool UseDuplicateLastName { get; init; }
+    public bool UseDuplicateBirthName { get; init; }
+    public bool UseDuplicateGender { get; init; }
+    public bool UseDuplicateBirthDate { get; init; }
+    public bool UseDuplicateDeathDate { get; init; }
+    public bool UseDuplicateNotes { get; init; }
+    public bool CombineNotes { get; init; }
+}
+
 public class ReorderPhotosRequest
 {
     public required List<Guid> PhotoIds { get; init; }
