@@ -1,8 +1,8 @@
 <script lang="ts">
     import { goto, invalidateAll } from "$app/navigation";
     import type { PageData } from "./$types";
-    import type { PersonModel, PersonDetailModel } from "$lib/types/api";
-    import { getPerson } from "$lib/api/persons";
+    import type { PersonModel, PersonDetailModel, PersonSearchResultModel } from "$lib/types/api";
+    import { getPerson, searchPersons as searchPersonsApi } from "$lib/api/persons";
     import { deleteFamilyTree } from "$lib/api/familyTree";
     import { showToast } from "$lib/stores/toast.svelte";
     import PersonDetailPanel from "$lib/components/PersonDetailPanel.svelte";
@@ -23,6 +23,16 @@
     let loadingMorePersons = $state(false);
     let personLoadError = $state(false);
     let personListSentinel = $state<HTMLDivElement | undefined>(undefined);
+    let personFilterQuery = $state('');
+    let filteredPersons = $state<PersonModel[]>([]);
+    let filteredHasMore = $state(false);
+    let filteredSkip = 0;
+    let searchingFilteredPersons = $state(false);
+    let loadingMoreFilteredPersons = $state(false);
+    let filteredSearchFailed = $state(false);
+    let filteredLoadFailed = $state(false);
+    let filterRequestId = 0;
+    let filterDebounceTimer: ReturnType<typeof setTimeout> | null = null;
     let editingPerson: PersonDetailModel | null = $state(null);
     let personToReturnTo = $state<PersonModel | null>(null);
     let showAddPerson = $state(false);
@@ -30,6 +40,8 @@
     let showDeleteConfirm = $state(false);
     let isDeleting = $state(false);
     let searchRef: TreeSearch | null = $state(null);
+    const hasPersonFilter = $derived(personFilterQuery.trim().length > 0);
+    const visiblePersons = $derived(hasPersonFilter ? filteredPersons : persons);
 
     $effect(() => {
         if (!hasMorePersons || loadingMorePersons || personLoadError || !personListSentinel) {
@@ -69,12 +81,95 @@
         }
     }
 
+    function toSearchPersonModel(person: PersonSearchResultModel): PersonModel {
+        return {
+            ...person,
+            primaryPhotoUrl: null
+        };
+    }
+
+    function handlePersonFilterInput() {
+        filterRequestId++;
+        const requestId = filterRequestId;
+        const query = personFilterQuery.trim();
+
+        if (filterDebounceTimer) {
+            clearTimeout(filterDebounceTimer);
+            filterDebounceTimer = null;
+        }
+
+        filteredPersons = [];
+        filteredSkip = 0;
+        filteredHasMore = false;
+        filteredSearchFailed = false;
+        filteredLoadFailed = false;
+
+        if (query.length < 2) {
+            searchingFilteredPersons = false;
+            loadingMoreFilteredPersons = false;
+            return;
+        }
+
+        searchingFilteredPersons = true;
+        filterDebounceTimer = setTimeout(() => {
+            void loadFilteredPersons(query, requestId, 0);
+        }, 300);
+    }
+
+    async function loadFilteredPersons(query: string, requestId: number, skip: number) {
+        try {
+            const response = await searchPersonsApi(data.tree.id, query, {
+                skip,
+                limit: PERSON_PAGE_SIZE
+            });
+            if (requestId !== filterRequestId) {
+                return;
+            }
+
+            const page = response.persons.map(toSearchPersonModel);
+            if (skip === 0) {
+                filteredPersons = page;
+            } else {
+                const existingIds = new Set(filteredPersons.map((person) => person.id));
+                filteredPersons = [...filteredPersons, ...page.filter((person) => !existingIds.has(person.id))];
+            }
+            filteredSkip = skip + response.persons.length;
+            filteredHasMore = response.hasMore;
+        } catch {
+            if (requestId === filterRequestId) {
+                if (skip === 0) {
+                    filteredSearchFailed = true;
+                } else {
+                    filteredLoadFailed = true;
+                }
+            }
+        } finally {
+            if (requestId === filterRequestId) {
+                searchingFilteredPersons = false;
+                loadingMoreFilteredPersons = false;
+            }
+        }
+    }
+
+    async function loadMoreFilteredPersons() {
+        if (loadingMoreFilteredPersons || !filteredHasMore) {
+            return;
+        }
+
+        loadingMoreFilteredPersons = true;
+        filteredLoadFailed = false;
+        await loadFilteredPersons(personFilterQuery.trim(), filterRequestId, filteredSkip);
+    }
+
     async function refreshPersons() {
         await invalidateAll();
         persons = data.tree.persons;
         nextPersonSkip = persons.length;
         hasMorePersons = data.tree.hasMore;
         personLoadError = false;
+        if (personFilterQuery.trim().length >= 2) {
+            handlePersonFilterInput();
+        }
     }
 
     function formatDate(dateString: string): string {
@@ -317,41 +412,105 @@
             {/if}
         </div>
 
+        {#if data.tree.personCount > 0}
+            <div class="mt-4 flex max-w-md items-end gap-2">
+                <div class="flex-1">
+                    <label for="person-filter" class="mb-1 block text-sm text-neutral-600">
+                        {t('filterPersons')}
+                    </label>
+                    <input
+                        id="person-filter"
+                        type="search"
+                        value={personFilterQuery}
+                        oninput={(event) => {
+                            personFilterQuery = event.currentTarget.value;
+                            handlePersonFilterInput();
+                        }}
+                        placeholder={t('filterPersons')}
+                        aria-label={t('filterPersons')}
+                        class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+                    />
+                </div>
+                {#if personFilterQuery}
+                    <button
+                        type="button"
+                        class="btn btn-secondary whitespace-nowrap"
+                        onclick={() => {
+                            personFilterQuery = '';
+                            handlePersonFilterInput();
+                        }}
+                    >
+                        {t('clearPersonFilter')}
+                    </button>
+                {/if}
+            </div>
+        {/if}
+
         {#if data.tree.personCount === 0}
             <div class="card mt-4 text-center py-8">
                 <p class="text-neutral-500">{t('noPersons')}</p>
             </div>
         {:else}
-            <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {#each persons as person (person.id)}
-                    <button
-                        class="card-interactive text-left"
-                        onclick={() => selectPerson(person)}
-                    >
-                        <div class="person-card-content">
-                            {#if person.primaryPhotoUrl}
-                                <img
-                                    src={person.primaryPhotoUrl}
-                                    alt=""
-                                    class="person-card-photo"
-                                />
-                            {:else}
-                                <div class="person-card-avatar" data-gender={person.gender}>
-                                    {getInitials(person)}
+            {#if hasPersonFilter}
+                {#if personFilterQuery.trim().length < 2}
+                    <p class="mt-4 text-sm text-neutral-500" role="status">{t('searchMinLength')}</p>
+                {:else if searchingFilteredPersons && filteredPersons.length === 0}
+                    <p class="mt-4 text-sm text-neutral-500" role="status">{t('searching')}</p>
+                {:else if filteredSearchFailed}
+                    <div class="mt-4 text-center">
+                        <p class="mb-3 text-sm text-red-600" role="alert">{t('searchFailed')}</p>
+                        <button class="btn btn-secondary" onclick={handlePersonFilterInput}>{t('retry')}</button>
+                    </div>
+                {:else if filteredPersons.length === 0}
+                    <p class="mt-4 text-center text-sm text-neutral-500">{t('noPersonsFound')}</p>
+                {/if}
+            {/if}
+
+            {#if visiblePersons.length > 0}
+                <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {#each visiblePersons as person (person.id)}
+                        <button
+                            class="card-interactive text-left"
+                            onclick={() => selectPerson(person)}
+                        >
+                            <div class="person-card-content">
+                                {#if person.primaryPhotoUrl}
+                                    <img
+                                        src={person.primaryPhotoUrl}
+                                        alt=""
+                                        class="person-card-photo"
+                                    />
+                                {:else}
+                                    <div class="person-card-avatar" data-gender={person.gender}>
+                                        {getInitials(person)}
+                                    </div>
+                                {/if}
+                                <div class="person-card-info">
+                                    <p class="font-medium text-neutral-900">{formatPersonName(person)}</p>
+                                    <p class="mt-1 text-sm text-neutral-500">{getPersonYears(person)}</p>
+                                    <span class="mt-2 inline-block text-xs px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600">
+                                        {formatGender(person.gender)}
+                                    </span>
                                 </div>
-                            {/if}
-                            <div class="person-card-info">
-                                <p class="font-medium text-neutral-900">{formatPersonName(person)}</p>
-                                <p class="mt-1 text-sm text-neutral-500">{getPersonYears(person)}</p>
-                                <span class="mt-2 inline-block text-xs px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600">
-                                    {formatGender(person.gender)}
-                                </span>
                             </div>
-                        </div>
-                    </button>
-                {/each}
-            </div>
-            {#if hasMorePersons}
+                        </button>
+                    {/each}
+                </div>
+            {/if}
+            {#if hasPersonFilter}
+                {#if filteredHasMore && !filteredSearchFailed}
+                    <div class="py-4 text-center">
+                        {#if filteredLoadFailed}
+                            <p class="mb-3 text-sm text-red-600" role="alert">{t('failedToLoadPersons')}</p>
+                            <button class="btn btn-secondary" onclick={loadMoreFilteredPersons}>{t('retry')}</button>
+                        {:else if loadingMoreFilteredPersons}
+                            <p class="text-sm text-neutral-500" role="status">{t('loadingMorePersons')}</p>
+                        {:else}
+                            <button class="btn btn-secondary" onclick={loadMoreFilteredPersons}>{t('loadMorePersons')}</button>
+                        {/if}
+                    </div>
+                {/if}
+            {:else if hasMorePersons}
                 <div class="py-4 text-center">
                     {#if personLoadError}
                         <p class="mb-3 text-sm text-red-600" role="alert">{t('failedToLoadPersons')}</p>

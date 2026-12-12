@@ -35,6 +35,7 @@ public class PersonSearchResultModel
 public class PersonSearchResponse
 {
     public required IReadOnlyList<PersonSearchResultModel> Persons { get; init; }
+    public required bool HasMore { get; init; }
 }
 
 public class PhotoReorderResponse

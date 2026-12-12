@@ -42,6 +42,7 @@ export interface PersonSearchResultModel {
 
 export interface PersonSearchResponse {
     persons: PersonSearchResultModel[];
+    hasMore: boolean;
 }
 
 export interface PhotoReorderResponse {

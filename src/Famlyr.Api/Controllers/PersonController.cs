@@ -511,11 +511,15 @@ public class PersonController(FamlyrDbContext context, PhotoValidationService ph
         Guid treeId,
         [FromQuery] string q,
         [FromQuery] Guid? excludePersonId,
+        [FromQuery] int skip = 0,
         [FromQuery] int limit = 10)
     {
         q = q.Trim();
         if (q.Length < 2)
             return BadRequest(new ErrorResponse { Code = "QUERY_TOO_SHORT", Message = "Search query must be at least 2 characters" });
+
+        if (skip < 0)
+            return BadRequest(new ErrorResponse { Code = "INVALID_SKIP", Message = "Search offset must be non-negative" });
 
         var treeExists = await context.FamilyTrees.AnyAsync(t => t.Id == treeId);
         if (!treeExists)
@@ -561,7 +565,8 @@ public class PersonController(FamlyrDbContext context, PhotoValidationService ph
             .ThenBy(p => p.Id);
 
         var results = await query
-            .Take(limit)
+            .Skip(skip)
+            .Take(limit + 1)
             .Select(p => new PersonSearchResultModel
             {
                 Id = p.Id,
@@ -573,7 +578,11 @@ public class PersonController(FamlyrDbContext context, PhotoValidationService ph
             })
             .ToListAsync();
 
-        return Ok(new PersonSearchResponse { Persons = results });
+        var hasMore = results.Count > limit;
+        if (hasMore)
+            results.RemoveAt(results.Count - 1);
+
+        return Ok(new PersonSearchResponse { Persons = results, HasMore = hasMore });
     }
 
     [HttpPost("{personId:guid}/relationships")]

@@ -115,6 +115,7 @@ export async function reorderPhotos(treeId: string, personId: string, photoIds: 
 
 export interface SearchPersonsOptions {
     excludePersonId?: string;
+    skip?: number;
     limit?: number;
 }
 
@@ -126,6 +127,9 @@ export async function searchPersons(
     const params = new URLSearchParams({ q: query });
     if (options?.excludePersonId) {
         params.append('excludePersonId', options.excludePersonId);
+    }
+    if (options?.skip !== undefined) {
+        params.append('skip', options.skip.toString());
     }
     if (options?.limit) {
         params.append('limit', options.limit.toString());
