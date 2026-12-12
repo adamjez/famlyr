@@ -1,6 +1,6 @@
 <script lang="ts">
-    import type { PersonDetailModel, PersonModel, PersonSearchResultModel } from '$lib/types/api';
-    import { getPerson, mergePersons } from '$lib/api/persons';
+    import type { PersonDetailModel, PersonModel, PersonRelationshipsResponse, PersonSearchResultModel } from '$lib/types/api';
+    import { getPerson, getRelationships, mergePersons } from '$lib/api/persons';
     import PersonSearch from './PersonSearch.svelte';
     import { showToast } from '$lib/stores/toast.svelte';
     import { t } from '$lib/i18n.svelte';
@@ -29,6 +29,8 @@
 
     let currentPerson = $state<PersonDetailModel | null>(null);
     let duplicatePerson = $state<PersonDetailModel | null>(null);
+    let currentRelationships = $state<PersonRelationshipsResponse | null>(null);
+    let duplicateRelationships = $state<PersonRelationshipsResponse | null>(null);
     let keepPersonId = $state('');
     let fieldSources = $state<Record<FieldKey, ValueSource>>({
         firstName: 'current',
@@ -49,7 +51,12 @@
 
     async function loadCurrentPerson() {
         try {
-            currentPerson = await getPerson(treeId, person.id);
+            const [details, relationships] = await Promise.all([
+                getPerson(treeId, person.id),
+                getRelationships(treeId, person.id)
+            ]);
+            currentPerson = details;
+            currentRelationships = relationships;
             keepPersonId = person.id;
         } catch (error) {
             showToast(error instanceof Error ? error.message : t('failedToLoadPersonForMerge'), 'error');
@@ -59,9 +66,30 @@
         }
     }
 
-    function formatName(value: PersonDetailModel): string {
+    function formatName(value: { firstName: string | null; lastName: string | null }): string {
         if (!value.firstName && !value.lastName) return t('unknownPerson');
         return [value.firstName, value.lastName].filter(Boolean).join(' ');
+    }
+
+    function shortId(id: string): string {
+        return id.slice(-8);
+    }
+
+    function initials(value: { firstName: string | null; lastName: string | null }): string {
+        return `${value.firstName?.[0] ?? ''}${value.lastName?.[0] ?? ''}`.toUpperCase() || '?';
+    }
+
+    function recordLabel(source: ValueSource): string {
+        const value = sourcePerson(source);
+        const label = source === 'current' ? t('currentPerson') : t('matchedPerson');
+        return `${label} (${shortId(value.id)})`;
+    }
+
+    function summarizePeople(people: { firstName: string | null; lastName: string | null }[]): string {
+        if (people.length === 0) return t('noRelationshipsRecorded');
+        const names = people.slice(0, 3).map(formatName);
+        if (people.length > 3) names.push(`+${people.length - 3}`);
+        return names.join(', ');
     }
 
     function formatFieldValue(value: string | null): string {
@@ -85,7 +113,12 @@
     async function handleSelectDuplicate(result: PersonSearchResultModel) {
         isLoading = true;
         try {
-            duplicatePerson = await getPerson(treeId, result.id);
+            const [details, relationships] = await Promise.all([
+                getPerson(treeId, result.id),
+                getRelationships(treeId, result.id)
+            ]);
+            duplicatePerson = details;
+            duplicateRelationships = relationships;
             if (!currentPerson) return;
             keepPersonId = person.id;
             for (const field of mergeFields) {
@@ -191,7 +224,8 @@
             {@const survivor = keepPersonId === currentPerson.id ? currentPerson : duplicatePerson}
             <p>{t('mergeIrreversibleWarning', { name: formatName(survivor) })}</p>
             <div class="summary">
-                <p><strong>{t('keepPerson')}:</strong> {formatName(survivor)}</p>
+                <p><strong>{t('keepPerson')}:</strong> {formatName(survivor)} ({shortId(survivor.id)})</p>
+                <p><strong>{t('mergeDuplicatePerson')}:</strong> {formatName(survivor.id === currentPerson.id ? duplicatePerson : currentPerson)} ({shortId(survivor.id === currentPerson.id ? duplicatePerson.id : currentPerson.id)})</p>
                 <p><strong>{t('mergePhotos')}:</strong> {currentPerson.photos.length + duplicatePerson.photos.length}</p>
                 <p><strong>{t('notes')}:</strong> {notesMode === 'combine' ? t('combineNotes') : formatName(sourcePerson(notesMode))}</p>
                 <p>{t('mergeRelationshipsAndViews')}</p>
@@ -216,15 +250,59 @@
                     onSelect={handleSelectDuplicate}
                 />
             {:else}
+                {@const currentPrimaryPhoto = currentPerson.photos.find(photo => photo.isPrimary)}
+                {@const duplicatePrimaryPhoto = duplicatePerson.photos.find(photo => photo.isPrimary)}
                 <p>{t('chooseSurvivingPerson')}</p>
                 <div class="person-options">
-                    <label>
-                        <input type="radio" name="survivor" value={currentPerson.id} bind:group={keepPersonId} />
-                        <span>{formatName(currentPerson)}</span>
+                    <label class="person-card" class:person-card-active={keepPersonId === currentPerson.id}>
+                        <div class="person-card-header">
+                            <input type="radio" name="survivor" value={currentPerson.id} bind:group={keepPersonId} />
+                            <div>
+                                <span class="record-label">{t('currentPerson')}</span>
+                                <h3>{formatName(currentPerson)}</h3>
+                                <span class="record-id">{t('recordId', { id: shortId(currentPerson.id) })}</span>
+                            </div>
+                        </div>
+                        <div class="person-card-content">
+                            {#if currentPrimaryPhoto}
+                                <img src={currentPrimaryPhoto.imageUrl} alt={formatName(currentPerson)} />
+                            {:else}
+                                <div class="person-avatar">{initials(currentPerson)}</div>
+                            {/if}
+                            <dl>
+                                <div><dt>{t('gender')}</dt><dd>{formatFieldValue(currentPerson.gender)}</dd></div>
+                                <div><dt>{t('birthDate')}</dt><dd>{formatFieldValue(currentPerson.birthDate)}</dd></div>
+                                <div><dt>{t('deathDate')}</dt><dd>{formatFieldValue(currentPerson.deathDate)}</dd></div>
+                                <div><dt>{t('parents')}</dt><dd>{summarizePeople(currentRelationships?.parents.map(item => item.person) ?? [])}</dd></div>
+                                <div><dt>{t('spouses')}</dt><dd>{summarizePeople(currentRelationships?.spouses.map(item => item.person) ?? [])}</dd></div>
+                                <div><dt>{t('children')}</dt><dd>{summarizePeople(currentRelationships?.children.map(item => item.person) ?? [])}</dd></div>
+                            </dl>
+                        </div>
                     </label>
-                    <label>
-                        <input type="radio" name="survivor" value={duplicatePerson.id} bind:group={keepPersonId} />
-                        <span>{formatName(duplicatePerson)}</span>
+                    <label class="person-card" class:person-card-active={keepPersonId === duplicatePerson.id}>
+                        <div class="person-card-header">
+                            <input type="radio" name="survivor" value={duplicatePerson.id} bind:group={keepPersonId} />
+                            <div>
+                                <span class="record-label">{t('matchedPerson')}</span>
+                                <h3>{formatName(duplicatePerson)}</h3>
+                                <span class="record-id">{t('recordId', { id: shortId(duplicatePerson.id) })}</span>
+                            </div>
+                        </div>
+                        <div class="person-card-content">
+                            {#if duplicatePrimaryPhoto}
+                                <img src={duplicatePrimaryPhoto.imageUrl} alt={formatName(duplicatePerson)} />
+                            {:else}
+                                <div class="person-avatar">{initials(duplicatePerson)}</div>
+                            {/if}
+                            <dl>
+                                <div><dt>{t('gender')}</dt><dd>{formatFieldValue(duplicatePerson.gender)}</dd></div>
+                                <div><dt>{t('birthDate')}</dt><dd>{formatFieldValue(duplicatePerson.birthDate)}</dd></div>
+                                <div><dt>{t('deathDate')}</dt><dd>{formatFieldValue(duplicatePerson.deathDate)}</dd></div>
+                                <div><dt>{t('parents')}</dt><dd>{summarizePeople(duplicateRelationships?.parents.map(item => item.person) ?? [])}</dd></div>
+                                <div><dt>{t('spouses')}</dt><dd>{summarizePeople(duplicateRelationships?.spouses.map(item => item.person) ?? [])}</dd></div>
+                                <div><dt>{t('children')}</dt><dd>{summarizePeople(duplicateRelationships?.children.map(item => item.person) ?? [])}</dd></div>
+                            </dl>
+                        </div>
                     </label>
                 </div>
 
@@ -233,8 +311,8 @@
                         <label class="field-row">
                             <span>{t(field.label)}</span>
                             <select bind:value={fieldSources[field.key]}>
-                                <option value="current">{formatFieldValue(valueFor(currentPerson, field.key))} - {formatName(currentPerson)}</option>
-                                <option value="duplicate">{formatFieldValue(valueFor(duplicatePerson, field.key))} - {formatName(duplicatePerson)}</option>
+                                <option value="current">{formatFieldValue(valueFor(currentPerson, field.key))} - {recordLabel('current')}</option>
+                                <option value="duplicate">{formatFieldValue(valueFor(duplicatePerson, field.key))} - {recordLabel('duplicate')}</option>
                             </select>
                         </label>
                     {/each}
@@ -243,8 +321,8 @@
                 <label class="field-row">
                     <span>{t('notes')}</span>
                     <select bind:value={notesMode}>
-                        <option value="current">{formatName(currentPerson)}</option>
-                        <option value="duplicate">{formatName(duplicatePerson)}</option>
+                        <option value="current">{recordLabel('current')}</option>
+                        <option value="duplicate">{recordLabel('duplicate')}</option>
                         <option value="combine">{t('combineNotes')}</option>
                     </select>
                 </label>
@@ -319,7 +397,6 @@
         margin: 16px 0;
     }
 
-    .person-options label,
     .field-row {
         display: grid;
         grid-template-columns: minmax(100px, 0.4fr) minmax(0, 1fr);
@@ -328,11 +405,83 @@
         font-size: 0.875rem;
     }
 
-    .person-options label {
-        display: flex;
-        padding: 10px;
+    .person-options {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .person-card {
+        min-width: 0;
+        padding: 14px;
         border: 1px solid var(--color-neutral-200);
+        border-radius: 10px;
+        background: white;
+        cursor: pointer;
+    }
+
+    .person-card-active {
+        border-color: var(--color-primary-500);
+        box-shadow: 0 0 0 2px var(--color-primary-100);
+    }
+
+    .person-card-header {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+    }
+
+    .person-card-header h3 {
+        margin: 2px 0;
+        font-size: 1rem;
+        font-weight: 600;
+    }
+
+    .record-label,
+    .record-id {
+        display: block;
+        color: var(--color-neutral-600);
+        font-size: 0.75rem;
+    }
+
+    .person-card-content {
+        display: grid;
+        grid-template-columns: 64px minmax(0, 1fr);
+        gap: 12px;
+        margin-top: 12px;
+    }
+
+    .person-card-content img,
+    .person-avatar {
+        width: 64px;
+        height: 64px;
         border-radius: 8px;
+        object-fit: cover;
+    }
+
+    .person-avatar {
+        display: grid;
+        place-items: center;
+        background: var(--color-neutral-100);
+        color: var(--color-neutral-700);
+        font-weight: 600;
+    }
+
+    .person-card-content dl {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 12px;
+        min-width: 0;
+        margin: 0;
+    }
+
+    .person-card-content dt {
+        color: var(--color-neutral-500);
+        font-size: 0.7rem;
+    }
+
+    .person-card-content dd {
+        margin: 2px 0 0;
+        overflow-wrap: anywhere;
+        font-size: 0.8rem;
     }
 
     .field-row select {
@@ -381,6 +530,20 @@
         .field-row {
             grid-template-columns: 1fr;
             gap: 4px;
+        }
+
+        .person-options {
+            grid-template-columns: 1fr;
+        }
+
+        .person-card-content {
+            grid-template-columns: 48px minmax(0, 1fr);
+        }
+
+        .person-card-content img,
+        .person-avatar {
+            width: 48px;
+            height: 48px;
         }
     }
 </style>

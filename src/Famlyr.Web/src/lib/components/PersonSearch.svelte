@@ -121,7 +121,12 @@
                         onclick={() => handleSelect(person)}
                     >
                         <span class="result-name">{formatName(person)}</span>
-                        <span class="result-details">{formatYears(person)} · {formatGender(person.gender)}</span>
+                        <span class="result-details">
+                            {formatYears(person)} · {formatGender(person.gender)}
+                            {#if large}
+                                · {t('recordId', { id: person.id.slice(-8) })}
+                            {/if}
+                        </span>
                     </button>
                 {/each}
             {/if}
