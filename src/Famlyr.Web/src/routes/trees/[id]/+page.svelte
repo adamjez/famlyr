@@ -32,7 +32,6 @@
     let filteredSearchFailed = $state(false);
     let filteredLoadFailed = $state(false);
     let filterRequestId = 0;
-    let filterDebounceTimer: ReturnType<typeof setTimeout> | null = null;
     let editingPerson: PersonDetailModel | null = $state(null);
     let personToReturnTo = $state<PersonModel | null>(null);
     let showAddPerson = $state(false);
@@ -88,15 +87,10 @@
         };
     }
 
-    function handlePersonFilterInput() {
+    function handlePersonFilter(query: string) {
+        personFilterQuery = query.trim();
         filterRequestId++;
         const requestId = filterRequestId;
-        const query = personFilterQuery.trim();
-
-        if (filterDebounceTimer) {
-            clearTimeout(filterDebounceTimer);
-            filterDebounceTimer = null;
-        }
 
         filteredPersons = [];
         filteredSkip = 0;
@@ -111,9 +105,19 @@
         }
 
         searchingFilteredPersons = true;
-        filterDebounceTimer = setTimeout(() => {
-            void loadFilteredPersons(query, requestId, 0);
-        }, 300);
+        void loadFilteredPersons(query, requestId, 0);
+    }
+
+    function clearPersonFilter() {
+        filterRequestId++;
+        personFilterQuery = '';
+        filteredPersons = [];
+        filteredSkip = 0;
+        filteredHasMore = false;
+        searchingFilteredPersons = false;
+        loadingMoreFilteredPersons = false;
+        filteredSearchFailed = false;
+        filteredLoadFailed = false;
     }
 
     async function loadFilteredPersons(query: string, requestId: number, skip: number) {
@@ -168,7 +172,7 @@
         hasMorePersons = data.tree.hasMore;
         personLoadError = false;
         if (personFilterQuery.trim().length >= 2) {
-            handlePersonFilterInput();
+            handlePersonFilter(personFilterQuery);
         }
     }
 
@@ -406,45 +410,13 @@
                         persons={persons}
                         treeId={data.tree.id}
                         onSelect={handleSearchSelect}
+                        onFilter={handlePersonFilter}
+                        onClearFilter={clearPersonFilter}
                         inline={true}
                     />
                 </div>
             {/if}
         </div>
-
-        {#if data.tree.personCount > 0}
-            <div class="mt-4 flex max-w-md items-end gap-2">
-                <div class="flex-1">
-                    <label for="person-filter" class="mb-1 block text-sm text-neutral-600">
-                        {t('filterPersons')}
-                    </label>
-                    <input
-                        id="person-filter"
-                        type="search"
-                        value={personFilterQuery}
-                        oninput={(event) => {
-                            personFilterQuery = event.currentTarget.value;
-                            handlePersonFilterInput();
-                        }}
-                        placeholder={t('filterPersons')}
-                        aria-label={t('filterPersons')}
-                        class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-                    />
-                </div>
-                {#if personFilterQuery}
-                    <button
-                        type="button"
-                        class="btn btn-secondary whitespace-nowrap"
-                        onclick={() => {
-                            personFilterQuery = '';
-                            handlePersonFilterInput();
-                        }}
-                    >
-                        {t('clearPersonFilter')}
-                    </button>
-                {/if}
-            </div>
-        {/if}
 
         {#if data.tree.personCount === 0}
             <div class="card mt-4 text-center py-8">
@@ -459,7 +431,7 @@
                 {:else if filteredSearchFailed}
                     <div class="mt-4 text-center">
                         <p class="mb-3 text-sm text-red-600" role="alert">{t('searchFailed')}</p>
-                        <button class="btn btn-secondary" onclick={handlePersonFilterInput}>{t('retry')}</button>
+                        <button class="btn btn-secondary" onclick={() => handlePersonFilter(personFilterQuery)}>{t('retry')}</button>
                     </div>
                 {:else if filteredPersons.length === 0}
                     <p class="mt-4 text-center text-sm text-neutral-500">{t('noPersonsFound')}</p>

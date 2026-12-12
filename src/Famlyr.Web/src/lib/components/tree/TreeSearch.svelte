@@ -10,6 +10,8 @@
 		treeId?: string;
 		placeholder?: string;
 		inline?: boolean;
+		onFilter?: (query: string) => void;
+		onClearFilter?: () => void;
 	}
 
 	let {
@@ -17,13 +19,16 @@
 		onSelect,
 		treeId,
 		placeholder,
-		inline = false
+		inline = false,
+		onFilter,
+		onClearFilter
 	}: Props = $props();
 
 	let query = $state('');
 	let results = $state<SearchResult[]>([]);
 	let showDropdown = $state(false);
 	let highlightedIndex = $state(-1);
+	let keyboardSelection = $state(false);
 	let isSearching = $state(false);
 	let searchError = $state(false);
 	let inputElement: HTMLInputElement;
@@ -35,11 +40,16 @@
 	function handleInput() {
 		showDropdown = true;
 		highlightedIndex = -1;
+		keyboardSelection = false;
 		searchError = false;
 		const requestId = ++searchRequestId;
 		const searchQuery = query.trim();
 
 		if (debounceTimer) clearTimeout(debounceTimer);
+
+		if (searchQuery.length === 0) {
+			onClearFilter?.();
+		}
 
 		if (searchQuery.length < minSearchLength) {
 			results = [];
@@ -85,10 +95,31 @@
 		results = [];
 		showDropdown = false;
 		highlightedIndex = -1;
+		keyboardSelection = false;
+		onClearFilter?.();
 		onSelect(result.person);
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
+		if (event.key === 'Enter' && onFilter && query.trim().length >= minSearchLength) {
+			event.preventDefault();
+			if (keyboardSelection && highlightedIndex >= 0 && highlightedIndex < results.length) {
+				handleSelect(results[highlightedIndex]);
+			} else {
+				if (debounceTimer) {
+					clearTimeout(debounceTimer);
+					debounceTimer = null;
+				}
+				searchRequestId++;
+				isSearching = false;
+				showDropdown = false;
+				highlightedIndex = -1;
+				keyboardSelection = false;
+				onFilter(query.trim());
+			}
+			return;
+		}
+
 		if (!showDropdown || results.length === 0) {
 			if (event.key === 'Escape') {
 				showDropdown = false;
@@ -101,10 +132,12 @@
 			case 'ArrowDown':
 				event.preventDefault();
 				highlightedIndex = Math.min(highlightedIndex + 1, results.length - 1);
+				keyboardSelection = true;
 				break;
 			case 'ArrowUp':
 				event.preventDefault();
 				highlightedIndex = Math.max(highlightedIndex - 1, -1);
+				keyboardSelection = true;
 				break;
 			case 'Enter':
 				event.preventDefault();
@@ -124,6 +157,7 @@
 		setTimeout(() => {
 			showDropdown = false;
 			highlightedIndex = -1;
+			keyboardSelection = false;
 		}, 150);
 	}
 
@@ -186,6 +220,10 @@
 		<kbd class="shortcut-hint">/</kbd>
 	</div>
 
+	{#if onFilter}
+		<p class="search-hint">{t('pressEnterToFilter')}</p>
+	{/if}
+
 	{#if showDropdown && (results.length > 0 || query.trim().length >= 1)}
 		<ul id="search-results" class="search-dropdown" role="listbox">
 			{#if searchError}
@@ -204,7 +242,10 @@
 							class="search-result"
 							class:highlighted={highlightedIndex === index}
 							onclick={() => handleSelect(result)}
-							onmouseenter={() => (highlightedIndex = index)}
+							onmouseenter={() => {
+								highlightedIndex = index;
+								keyboardSelection = false;
+							}}
 						>
 							<span class="result-name">{formatName(result.person)}</span>
 							<span class="result-years">{formatYears(result.person)}</span>
@@ -255,6 +296,12 @@
 		transition:
 			border-color 150ms,
 			box-shadow 150ms;
+	}
+
+	.search-hint {
+		margin: 4px 2px 0;
+		font-size: 0.75rem;
+		color: var(--color-neutral-500);
 	}
 
 	.search-input:focus {

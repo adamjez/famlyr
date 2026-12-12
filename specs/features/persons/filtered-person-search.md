@@ -17,11 +17,12 @@ Add a search mode to the family-tree persons list that filters the list by parti
 
 ### Functional
 
-- [x] Add a person-list filter to the family-tree details page, separate from the existing quick-select search.
+- [x] Extend the existing person-search input on the family-tree details page; do not add a separate filter input.
 - [x] Search partial first-name and last-name text using the existing person-search matching behavior.
-- [x] Keep the user on the person-list page and do not select a person or open a detail panel while entering or updating a search.
+- [x] Pressing Enter without a selected result filters the person list without selecting a person or opening a detail panel.
+- [x] Selecting a result still opens that person's details.
 - [x] Display matching people in the existing person-card grid; selecting a card may open that person's details.
-- [x] Debounce requests and require at least two non-whitespace characters before searching.
+- [x] Debounce quick-search suggestions and require at least two non-whitespace characters before filtering.
 - [x] Paginate matching results from the server. Clearing the filter restores the regular paginated person list.
 - [x] Provide translated labels and accessible searching, no-results, and error states in English and Czech.
 - [x] Preserve existing quick-select search behavior in the tree visualization, root-view navigator, and relationship workflows.
