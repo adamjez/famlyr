@@ -14,7 +14,7 @@ public class PhotoValidationResult
 public class PhotoValidationService
 {
     private const int MaxFileSizeBytes = 5 * 1024 * 1024; // 5MB
-    private const int MinDimension = 100;
+    private const int MinDimension = 48;
     private const int MaxDimension = 4096;
 
     private static readonly string[] AllowedMimeTypes = ["image/jpeg", "image/png", "image/webp"];

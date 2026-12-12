@@ -117,7 +117,7 @@ Allow users to create, edit, and delete persons in a family tree. Each person ca
 | 400 | DEATH_BEFORE_BIRTH | deathDate year is before birthDate year |
 | 400 | INVALID_PHOTO_FORMAT | Photo file is not JPEG, PNG, or WebP |
 | 400 | PHOTO_TOO_LARGE | Photo file exceeds 5MB |
-| 400 | PHOTO_DIMENSIONS_INVALID | Photo dimensions out of range (100x100 to 4096x4096) |
+| 400 | PHOTO_DIMENSIONS_INVALID | Photo dimensions out of range (48x48 to 4096x4096) |
 | 400 | TOO_MANY_PHOTOS | More than 20 photos provided |
 | 404 | TREE_NOT_FOUND | Family tree not found |
 | 500 | INTERNAL_ERROR | Internal server error |
@@ -678,7 +678,7 @@ builder.HasIndex(p => new { p.PersonId, p.IsPrimary });
 | birthDate | Optional, format YYYY or YYYY-MM-DD, must be before deathDate if both provided (compared at year level if either is year-only) |
 | deathDate | Optional, format YYYY or YYYY-MM-DD, must be after birthDate if both provided (compared at year level if either is year-only) |
 | notes | Optional, max 10,000 chars, supports markdown |
-| photos | Optional, each max 5MB, JPEG/PNG/WebP, 100x100 to 4096x4096 px, max 20 total |
+| photos | Optional, each max 5MB, JPEG/PNG/WebP, 48x48 to 4096x4096 px, max 20 total |
 | photoIds (reorder) | Required, must contain all photo IDs for the person |
 | searchQuery | Required, min 2 characters, searches firstName and lastName |
 | relatedPersonId | Required, must be different from personId, must be in same tree |
