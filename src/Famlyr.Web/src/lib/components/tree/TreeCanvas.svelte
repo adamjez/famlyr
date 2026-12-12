@@ -1,14 +1,7 @@
 <script lang="ts">
     import { onMount, onDestroy, untrack } from 'svelte';
     import { TreeRenderer } from '$lib/services/tree/treeRenderer';
-    import {
-        calculateLayout,
-        createTreeGraphIndex,
-        createTreeOverviewLayout,
-        getFamilyFoldGroupIds,
-        getDescendantIds,
-        type TreeGraphIndex
-    } from '$lib/services/tree/layoutEngine';
+    import { TreeLayoutWorker } from '$lib/services/tree/treeLayoutWorker';
     import { treeViewState } from '$lib/stores/treeView.svelte';
     import { createGestureHandler } from '$lib/services/tree/gestureHandler';
     import { t } from '$lib/i18n.svelte';
@@ -26,15 +19,19 @@
     let canvasElement: HTMLCanvasElement;
     let containerElement: HTMLDivElement;
     let renderer: TreeRenderer | null = null;
-    let graphIndex: TreeGraphIndex | null = null;
+    let layoutWorker: TreeLayoutWorker | null = null;
     let resizeObserver: ResizeObserver | null = null;
+    let allFamilyFoldGroupIds: string[] = [];
+    let isDestroyed = false;
 
     let isDragging = false;
     let lastPointerX = 0;
     let lastPointerY = 0;
     let currentLOD: LODLevel = 3;
-    let isLayoutUpdating = $state(false);
+    let isLayoutUpdating = $state(true);
+    let isLayoutError = $state(false);
     let layoutRecalculationPending = false;
+    let layoutRecalculationTask: Promise<void> | null = null;
     let forcePendingRecalculation = false;
     const COARSE_FULL_TREE_LIMIT = 1_000;
 
@@ -60,124 +57,162 @@
         return closestId;
     }
 
-    async function recalculateLayout(newExpandedFamilyIds?: Set<string>, forceRecalc = false) {
-        if (!treeViewState.tree || !renderer || !graphIndex) {
-            return;
+    function reportLayoutError(error: unknown) {
+        isLayoutError = true;
+        console.error('Failed to calculate family tree layout', error);
+    }
+
+    function recalculateLayout(forceRecalc = false): Promise<void> {
+        if (!treeViewState.tree || !renderer || !layoutWorker || isDestroyed) {
+            return Promise.resolve();
         }
 
-        const newLOD = getLODLevel(treeViewState.viewport.zoom);
-        if (newLOD !== currentLOD || forceRecalc || newExpandedFamilyIds) {
-            forcePendingRecalculation ||= forceRecalc || !!newExpandedFamilyIds;
-            if (layoutRecalculationPending) return;
+        if (getLODLevel(treeViewState.viewport.zoom) === currentLOD && !forceRecalc) {
+            renderer.updateViewport(treeViewState.viewport);
+            return Promise.resolve();
+        }
 
-            layoutRecalculationPending = true;
-            isLayoutUpdating = true;
-            try {
-                await new Promise<void>(resolve => {
-                    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-                });
+        forcePendingRecalculation ||= forceRecalc;
+        if (layoutRecalculationPending) {
+            return layoutRecalculationTask ?? Promise.resolve();
+        }
 
+        layoutRecalculationPending = true;
+        isLayoutUpdating = true;
+        isLayoutError = false;
+        layoutRecalculationTask = processLayoutRecalculations();
+        return layoutRecalculationTask;
+    }
+
+    async function processLayoutRecalculations() {
+        try {
+            while (!isDestroyed && renderer && layoutWorker && treeViewState.tree) {
                 const currentTree = treeViewState.tree;
-                const focusId = treeViewState.focusedPersonId;
-                const expandedIds = treeViewState.expandedFamilyIds;
-                const currentGraphIndex = graphIndex;
                 const currentRenderer = renderer;
-                const latestLOD = getLODLevel(treeViewState.viewport.zoom);
-                const lodChanged = latestLOD !== currentLOD;
+                const currentWorker = layoutWorker;
+                const focusId = treeViewState.focusedPersonId;
+                const targetLOD = getLODLevel(treeViewState.viewport.zoom);
+                const lodChanged = targetLOD !== currentLOD;
                 const preserveViewport = treeViewState.hasViewportInteraction;
                 const shouldForceRecalculation = forcePendingRecalculation;
                 forcePendingRecalculation = false;
 
-                if (!currentTree || !currentRenderer || !currentGraphIndex) return;
-
-                if (latestLOD !== currentLOD || shouldForceRecalculation) {
-                    const nextIsCompactOverview = !focusId
-                        && currentTree.persons.length > COARSE_FULL_TREE_LIMIT
-                        && latestLOD === 1;
-                    const viewport = treeViewState.viewport;
-                    const anchorId = lodChanged && preserveViewport && treeViewState.layout
-                        ? untrack(() => findViewportCenterNodeId(
-                            treeViewState.layout!,
-                            viewport.x,
-                            viewport.y,
-                            viewport.zoom
-                        ))
-                        : null;
-                    currentLOD = latestLOD;
-
-                    const layout = untrack(() => {
-                        const calculatedLayout = calculateLayout(currentTree, focusId, {
-                            descendantsOnly: treeViewState.focusedPersonDescendantsOnly,
-                            expandedFamilyIds: expandedIds,
-                            lod: currentLOD,
-                            graphIndex: currentGraphIndex
-                        });
-                        return nextIsCompactOverview
-                            ? createTreeOverviewLayout(calculatedLayout)
-                            : calculatedLayout;
-                    });
-
-                    treeViewState.setLayout(layout);
-                    const anchor = anchorId ? layout.nodes.get(anchorId) : null;
-                    if (lodChanged && !preserveViewport) {
-                        treeViewState.fitToScreen();
-                        treeViewState.zoomToFocusedPerson(false);
-                        currentLOD = getLODLevel(treeViewState.viewport.zoom);
-                    } else if (anchor?.isVisible) {
-                        treeViewState.setViewport({
-                            x: -(anchor.position.x + anchor.width / 2) * viewport.zoom,
-                            y: -(anchor.position.y + anchor.height / 2) * viewport.zoom
-                        });
-                    }
-                    currentRenderer.setLOD(currentLOD);
-                    currentRenderer.render(layout, treeViewState.viewport);
-                } else {
+                if (targetLOD === currentLOD && !shouldForceRecalculation) {
                     currentRenderer.updateViewport(treeViewState.viewport);
+                    break;
                 }
-            } finally {
-                layoutRecalculationPending = false;
-                isLayoutUpdating = false;
+
+                const viewport = treeViewState.viewport;
+                const anchorId = lodChanged && preserveViewport && treeViewState.layout
+                    ? untrack(() => findViewportCenterNodeId(
+                        treeViewState.layout!,
+                        viewport.x,
+                        viewport.y,
+                        viewport.zoom
+                    ))
+                    : null;
+                const layout = await currentWorker.calculate({
+                    focusPersonId: focusId,
+                    descendantsOnly: treeViewState.focusedPersonDescendantsOnly,
+                    expandedFamilyIds: Array.from(treeViewState.expandedFamilyIds),
+                    lod: targetLOD,
+                    compactOverview: !focusId
+                        && currentTree.persons.length > COARSE_FULL_TREE_LIMIT
+                        && targetLOD === 1
+                });
+
+                if (
+                    isDestroyed
+                    || currentWorker !== layoutWorker
+                    || currentRenderer !== renderer
+                ) {
+                    break;
+                }
+
+                if (getLODLevel(treeViewState.viewport.zoom) !== targetLOD || forcePendingRecalculation) {
+                    continue;
+                }
+
+                treeViewState.setLayout(layout);
+                if (lodChanged && !preserveViewport) {
+                    treeViewState.fitToScreen();
+                    treeViewState.zoomToFocusedPerson(false);
+                    if (getLODLevel(treeViewState.viewport.zoom) !== targetLOD) {
+                        currentLOD = targetLOD;
+                        continue;
+                    }
+                }
+
+                currentLOD = targetLOD;
+                const latestViewport = treeViewState.viewport;
+                const anchor = anchorId ? layout.nodes.get(anchorId) : null;
+                if (lodChanged && preserveViewport && anchor?.isVisible) {
+                    treeViewState.setViewport({
+                        x: -(anchor.position.x + anchor.width / 2) * latestViewport.zoom,
+                        y: -(anchor.position.y + anchor.height / 2) * latestViewport.zoom
+                    });
+                }
+                currentRenderer.setLOD(currentLOD);
+                currentRenderer.render(layout, treeViewState.viewport);
+                currentRenderer.updateViewport(treeViewState.viewport);
             }
-        } else {
-            renderer.updateViewport(treeViewState.viewport);
+        } catch (error) {
+            if (!isDestroyed) {
+                reportLayoutError(error);
+            }
+        } finally {
+            layoutRecalculationPending = false;
+            layoutRecalculationTask = null;
+            isLayoutUpdating = false;
         }
     }
 
     function handleFoldToggle(familyId: string) {
         treeViewState.toggleFamilyExpanded(familyId);
-        recalculateLayout(treeViewState.expandedFamilyIds);
+        void recalculateLayout(true);
     }
 
-    export function setFocusPerson(personId: string) {
+    export async function setFocusPerson(personId: string) {
         treeViewState.setFocusPerson(personId);
-        recalculateLayout(new Set(), true);
-        treeViewState.zoomToFocusedPerson();
+        await recalculateLayout(true);
+        if (!isLayoutError) {
+            treeViewState.zoomToFocusedPerson();
+        }
     }
 
-    export function setRootPerson(personId: string) {
-        if (!graphIndex) return;
+    export async function setRootPerson(personId: string) {
+        const worker = layoutWorker;
+        if (!worker) return;
 
-        treeViewState.setFocusPerson(personId, true);
-        const descendantIds = new Set(getDescendantIds(personId, graphIndex));
-        const expandedFamilyIds = new Set(
-            getFamilyFoldGroupIds(tree, graphIndex, descendantIds)
-        );
-        treeViewState.resetFoldState(Array.from(expandedFamilyIds));
-        recalculateLayout(expandedFamilyIds, true);
-        treeViewState.fitToScreen();
-        renderer?.updateViewport(treeViewState.viewport);
+        try {
+            const expandedFamilyIds = await worker.getRootFamilyFoldGroupIds(personId);
+            if (isDestroyed || worker !== layoutWorker) return;
+
+            treeViewState.setFocusPerson(personId, true);
+            treeViewState.resetFoldState(expandedFamilyIds);
+            await recalculateLayout(true);
+            if (isLayoutError) return;
+
+            treeViewState.fitToScreen();
+            renderer?.updateViewport(treeViewState.viewport);
+        } catch (error) {
+            if (!isDestroyed) {
+                reportLayoutError(error);
+            }
+        }
     }
 
     export function toggleFold(familyId: string) {
         handleFoldToggle(familyId);
     }
 
-    export function showWholeTree() {
+    export async function showWholeTree() {
         treeViewState.setFocusPerson(null);
         treeViewState.selectPerson(null);
-        const allFamilyIds = graphIndex ? getFamilyFoldGroupIds(tree, graphIndex) : [];
-        treeViewState.resetFoldState(allFamilyIds);
-        recalculateLayout(new Set(allFamilyIds), true);
+        treeViewState.resetFoldState(allFamilyFoldGroupIds);
+        await recalculateLayout(true);
+        if (isLayoutError) return;
+
         treeViewState.fitToScreen();
         renderer?.updateViewport(treeViewState.viewport);
     }
@@ -198,8 +233,6 @@
         const height = containerElement.clientHeight;
 
         treeViewState.setViewport({ width, height });
-        graphIndex = createTreeGraphIndex(tree);
-
         const focusPersonId = initialFocusPersonId
             && tree.persons.some(person => person.id === initialFocusPersonId)
             ? initialFocusPersonId
@@ -208,83 +241,101 @@
         treeViewState.selectPerson(focusPersonId);
         treeViewState.setTree(tree);
 
-        // Calculate initial layout (focusId may be null to show all persons)
-        const initialExpandedSet = focusPersonId
-            ? new Set<string>()
-            : new Set(getFamilyFoldGroupIds(tree, graphIndex));
-        treeViewState.resetFoldState(Array.from(initialExpandedSet));
         currentLOD = !focusPersonId && tree.persons.length > COARSE_FULL_TREE_LIMIT
             ? 1
             : getLODLevel(treeViewState.viewport.zoom);
-
         const useCompactOverview = !focusPersonId
             && tree.persons.length > COARSE_FULL_TREE_LIMIT
             && currentLOD === 1;
-        let layout = calculateLayout(tree, focusPersonId, {
-            expandedFamilyIds: initialExpandedSet,
-            descendantsOnly: treeViewState.focusedPersonDescendantsOnly,
-            lod: currentLOD,
-            graphIndex
-        });
-        if (useCompactOverview) {
-            layout = createTreeOverviewLayout(layout);
-        }
-        treeViewState.setLayout(layout);
-        treeViewState.fitToScreen();
-        treeViewState.zoomToFocusedPerson();
 
-        const fittedLOD = getLODLevel(treeViewState.viewport.zoom);
-        if (fittedLOD !== currentLOD) {
-            currentLOD = fittedLOD;
-            layout = calculateLayout(tree, focusPersonId, {
-                expandedFamilyIds: initialExpandedSet,
-                descendantsOnly: treeViewState.focusedPersonDescendantsOnly,
-                lod: currentLOD,
-                graphIndex
-            });
+        try {
+            layoutWorker = new TreeLayoutWorker();
+            const currentWorker = layoutWorker;
+            const initialization = await currentWorker.initialize(
+                tree,
+                focusPersonId,
+                treeViewState.focusedPersonDescendantsOnly,
+                currentLOD,
+                useCompactOverview
+            );
+            if (isDestroyed || currentWorker !== layoutWorker) return;
+
+            allFamilyFoldGroupIds = initialization.allFamilyFoldGroupIds;
+            treeViewState.resetFoldState(initialization.initialExpandedFamilyIds);
+            let layout = initialization.layout;
             treeViewState.setLayout(layout);
+            treeViewState.fitToScreen();
+            treeViewState.zoomToFocusedPerson();
+
+            const fittedLOD = getLODLevel(treeViewState.viewport.zoom);
+            if (fittedLOD !== currentLOD) {
+                currentLOD = fittedLOD;
+                layout = await currentWorker.calculate({
+                    focusPersonId,
+                    descendantsOnly: treeViewState.focusedPersonDescendantsOnly,
+                    expandedFamilyIds: initialization.initialExpandedFamilyIds,
+                    lod: currentLOD,
+                    compactOverview: !focusPersonId
+                        && tree.persons.length > COARSE_FULL_TREE_LIMIT
+                        && currentLOD === 1
+                });
+                if (isDestroyed || currentWorker !== layoutWorker) return;
+                treeViewState.setLayout(layout);
+            }
+
+            renderer = new TreeRenderer({
+                onNodeClick: (nodeId) => {
+                    treeViewState.selectPerson(nodeId);
+                },
+                onFoldToggle: (nodeId) => {
+                    handleFoldToggle(nodeId);
+                }
+            });
+            renderer.setLOD(currentLOD);
+
+            await renderer.initialize(canvasElement, width, height);
+            if (isDestroyed) return;
+
+            renderer.render(layout, treeViewState.viewport);
+
+            resizeObserver = new ResizeObserver((entries) => {
+                const entry = entries[0];
+                if (entry) {
+                    const { width, height } = entry.contentRect;
+                    if (width <= 0 || height <= 0) return;
+
+                    treeViewState.resizeViewport(width, height);
+                    renderer?.resize(width, height);
+                    renderer?.updateViewport(treeViewState.viewport);
+                }
+            });
+            resizeObserver.observe(containerElement);
+
+            // Register touch events with passive: false to allow preventDefault()
+            containerElement.addEventListener('touchstart', handleTouchStart, { passive: false });
+            containerElement.addEventListener('touchmove', handleTouchMove, { passive: false });
+            containerElement.addEventListener('touchend', handleTouchEnd);
+            containerElement.addEventListener('touchcancel', handleTouchEnd);
+        } catch (error) {
+            if (!isDestroyed) {
+                reportLayoutError(error);
+            }
+        } finally {
+            if (!isDestroyed) {
+                isLayoutUpdating = false;
+            }
         }
-
-        renderer = new TreeRenderer({
-            onNodeClick: (nodeId) => {
-                treeViewState.selectPerson(nodeId);
-            },
-            onFoldToggle: (nodeId) => {
-                handleFoldToggle(nodeId);
-            }
-        });
-        renderer.setLOD(currentLOD);
-
-        await renderer.initialize(canvasElement, width, height);
-
-        renderer.render(layout, treeViewState.viewport);
-
-        resizeObserver = new ResizeObserver((entries) => {
-            const entry = entries[0];
-            if (entry) {
-                const { width, height } = entry.contentRect;
-                if (width <= 0 || height <= 0) return;
-
-                treeViewState.resizeViewport(width, height);
-                renderer?.resize(width, height);
-                renderer?.updateViewport(treeViewState.viewport);
-            }
-        });
-        resizeObserver.observe(containerElement);
-
-        // Register touch events with passive: false to allow preventDefault()
-        containerElement.addEventListener('touchstart', handleTouchStart, { passive: false });
-        containerElement.addEventListener('touchmove', handleTouchMove, { passive: false });
-        containerElement.addEventListener('touchend', handleTouchEnd);
-        containerElement.addEventListener('touchcancel', handleTouchEnd);
     });
 
     onDestroy(() => {
+        isDestroyed = true;
         resizeObserver?.disconnect();
         containerElement?.removeEventListener('touchstart', handleTouchStart);
         containerElement?.removeEventListener('touchmove', handleTouchMove);
         containerElement?.removeEventListener('touchend', handleTouchEnd);
         containerElement?.removeEventListener('touchcancel', handleTouchEnd);
+        layoutWorker?.destroy();
+        layoutWorker = null;
         renderer?.destroy();
         renderer = null;
     });
@@ -300,7 +351,7 @@
 
         // Check if LOD changed and needs recalculation
         if (newLOD !== currentLOD && renderer) {
-            recalculateLayout(undefined, false);
+            void recalculateLayout();
         } else {
             renderer?.updateViewport(viewport);
         }
@@ -386,14 +437,14 @@
             case 'E':
                 if (selectedNode) {
                     treeViewState.expandAllAtLayer(selectedNode.layer);
-                    recalculateLayout(treeViewState.expandedFamilyIds);
+                    void recalculateLayout(true);
                 }
                 break;
             case 'c':
             case 'C':
                 if (selectedNode) {
                     treeViewState.collapseAllAtLayer(selectedNode.layer);
-                    recalculateLayout(treeViewState.expandedFamilyIds);
+                    void recalculateLayout(true);
                 }
                 break;
             case 'f':
@@ -422,7 +473,11 @@
     role="application"
     aria-label="Family tree viewer"
 >
-    {#if isLayoutUpdating}
+    {#if isLayoutError}
+        <div class="tree-error" role="alert">
+            {t('treeLayoutFailed')}
+        </div>
+    {:else if isLayoutUpdating}
         <div class="tree-loading" role="status" aria-live="polite">
             <span class="tree-loading-spinner" aria-hidden="true"></span>
             <span>{t('updatingTree')}</span>
@@ -483,6 +538,20 @@
         border-top-color: #4a90d9;
         border-radius: 50%;
         animation: tree-loading-spin 0.8s linear infinite;
+    }
+
+    .tree-error {
+        position: absolute;
+        z-index: 1;
+        top: 16px;
+        left: 50%;
+        padding: 8px 12px;
+        border-radius: 8px;
+        background: #fff;
+        box-shadow: 0 2px 8px rgb(0 0 0 / 16%);
+        color: #b42318;
+        font-size: 0.875rem;
+        transform: translateX(-50%);
     }
 
     @keyframes tree-loading-spin {
