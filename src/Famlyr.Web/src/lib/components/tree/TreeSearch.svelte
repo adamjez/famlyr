@@ -220,10 +220,6 @@
 		<kbd class="shortcut-hint">/</kbd>
 	</div>
 
-	{#if onFilter}
-		<p class="search-hint">{t('pressEnterToFilter')}</p>
-	{/if}
-
 	{#if showDropdown && (results.length > 0 || query.trim().length >= 1)}
 		<ul id="search-results" class="search-dropdown" role="listbox">
 			{#if searchError}
@@ -296,12 +292,6 @@
 		transition:
 			border-color 150ms,
 			box-shadow 150ms;
-	}
-
-	.search-hint {
-		margin: 4px 2px 0;
-		font-size: 0.75rem;
-		color: var(--color-neutral-500);
 	}
 
 	.search-input:focus {

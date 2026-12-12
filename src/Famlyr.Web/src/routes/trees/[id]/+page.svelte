@@ -401,8 +401,7 @@
 
     <!-- Persons List Section -->
     <div>
-        <div class="flex items-center justify-between gap-4">
-            <h2 class="text-xl font-semibold">{t('persons')}</h2>
+        <div class="flex items-center justify-start gap-4">
             {#if data.tree.personCount > 0}
                 <div class="w-72">
                     <TreeSearch
