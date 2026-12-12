@@ -2,6 +2,7 @@
     import { onMount, onDestroy, untrack } from 'svelte';
     import { TreeRenderer } from '$lib/services/tree/treeRenderer';
     import { TreeLayoutWorker } from '$lib/services/tree/treeLayoutWorker';
+    import { stabilizeLayout } from '$lib/services/tree/layoutEngine';
     import { treeViewState } from '$lib/stores/treeView.svelte';
     import { createGestureHandler } from '$lib/services/tree/gestureHandler';
     import { t } from '$lib/i18n.svelte';
@@ -33,6 +34,7 @@
     let layoutRecalculationPending = false;
     let layoutRecalculationTask: Promise<void> | null = null;
     let forcePendingRecalculation = false;
+    let previousLayoutForFold: TreeLayout | null = null;
     const COARSE_FULL_TREE_LIMIT = 1_000;
 
     function findViewportCenterNodeId(layout: TreeLayout, x: number, y: number, zoom: number): string | null {
@@ -95,6 +97,8 @@
                 const lodChanged = targetLOD !== currentLOD;
                 const preserveViewport = treeViewState.hasViewportInteraction;
                 const shouldForceRecalculation = forcePendingRecalculation;
+                const foldPreviousLayout = previousLayoutForFold;
+                previousLayoutForFold = null;
                 forcePendingRecalculation = false;
 
                 if (targetLOD === currentLOD && !shouldForceRecalculation) {
@@ -111,7 +115,7 @@
                         viewport.zoom
                     ))
                     : null;
-                const layout = await currentWorker.calculate({
+                const calculatedLayout = await currentWorker.calculate({
                     focusPersonId: focusId,
                     descendantsOnly: treeViewState.focusedPersonDescendantsOnly,
                     expandedFamilyIds: Array.from(treeViewState.expandedFamilyIds),
@@ -133,6 +137,10 @@
                     continue;
                 }
 
+                const shouldAnimateFold = !!foldPreviousLayout && !lodChanged;
+                const layout = shouldAnimateFold && foldPreviousLayout
+                    ? stabilizeLayout(foldPreviousLayout, calculatedLayout)
+                    : calculatedLayout;
                 treeViewState.setLayout(layout);
                 if (lodChanged && !preserveViewport) {
                     treeViewState.fitToScreen();
@@ -153,7 +161,7 @@
                     });
                 }
                 currentRenderer.setLOD(currentLOD);
-                currentRenderer.render(layout, treeViewState.viewport);
+                currentRenderer.render(layout, treeViewState.viewport, shouldAnimateFold);
                 currentRenderer.updateViewport(treeViewState.viewport);
             }
         } catch (error) {
@@ -168,11 +176,15 @@
     }
 
     function handleFoldToggle(familyId: string) {
+        if (!previousLayoutForFold) {
+            previousLayoutForFold = treeViewState.layout;
+        }
         treeViewState.toggleFamilyExpanded(familyId);
         void recalculateLayout(true);
     }
 
     export async function setFocusPerson(personId: string) {
+        previousLayoutForFold = null;
         treeViewState.setFocusPerson(personId);
         await recalculateLayout(true);
         if (!isLayoutError) {
@@ -188,6 +200,7 @@
             const expandedFamilyIds = await worker.getRootFamilyFoldGroupIds(personId);
             if (isDestroyed || worker !== layoutWorker) return;
 
+            previousLayoutForFold = null;
             treeViewState.setFocusPerson(personId, true);
             treeViewState.resetFoldState(expandedFamilyIds);
             await recalculateLayout(true);
@@ -207,6 +220,7 @@
     }
 
     export async function showWholeTree() {
+        previousLayoutForFold = null;
         treeViewState.setFocusPerson(null);
         treeViewState.selectPerson(null);
         treeViewState.resetFoldState(allFamilyFoldGroupIds);

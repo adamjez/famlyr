@@ -50,7 +50,8 @@ To handle large families efficiently, the viewer implements a **sibling folding 
 - [x] Click again to collapse descendants back
 - [x] Expanded state persists during pan/zoom within the session
 - [x] Only the focused person's direct lineage (ancestors and descendants) is fully expanded by default
-- [ ] Animate expand/collapse transitions (300ms)
+- [x] Folding preserves unrelated visible positions and reflows only colliding neighboring family branches
+- [x] Animate expand/collapse transitions (300ms)
 
 #### Navigation
 - [x] Zoom in/out with mouse wheel or trackpad

@@ -28,6 +28,7 @@ interface WorldBounds {
 }
 
 const SPATIAL_CELL_SIZE = 512;
+const FOLD_TRANSITION_DURATION = 300;
 
 function getNodeColor(gender: Gender): number {
     switch (gender) {
@@ -59,6 +60,8 @@ export class TreeRenderer {
     private spatialCells = new Map<string, TreeNode[]>();
     private spatialNodes: TreeNode[] = [];
     private renderCoverage: WorldBounds | null = null;
+    private transitionAnimationFrameId: number | null = null;
+    private transitioningNodeIds: Set<string> | null = null;
 
     constructor(options: TreeRendererOptions = {}) {
         this.options = options;
@@ -85,14 +88,32 @@ export class TreeRenderer {
         this.app.stage.addChild(this.treeContainer);
     }
 
-    render(layout: TreeLayout, viewport: Viewport = this.viewport): void {
+    render(layout: TreeLayout, viewport: Viewport = this.viewport, animateFold = false): void {
         if (!this.app || !this.treeContainer) return;
+
+        const previousLayout = this.layout;
+        const outgoingNodes = animateFold && previousLayout
+            ? this.queryNodes(this.viewportBounds(viewport, 1))
+                .filter(node => !layout.nodes.get(node.id)?.isVisible)
+            : [];
+        const enteringNodeIds = new Set<string>();
+        if (animateFold && previousLayout) {
+            for (const node of layout.nodes.values()) {
+                if (node.isVisible && !previousLayout.nodes.get(node.id)?.isVisible) {
+                    enteringNodeIds.add(node.id);
+                }
+            }
+        }
 
         this.viewport = viewport;
         this.applyViewport(viewport);
         this.layout = layout;
+        this.transitioningNodeIds = enteringNodeIds;
         this.buildSpatialIndex(layout);
         this.renderVisibleContent();
+        this.transitioningNodeIds = null;
+
+        if (animateFold) this.animateFoldTransition(enteringNodeIds, outgoingNodes, previousLayout);
     }
 
     private buildSpatialIndex(layout: TreeLayout): void {
@@ -198,6 +219,10 @@ export class TreeRenderer {
     private clearRenderedContent(): void {
         if (!this.treeContainer) return;
 
+        if (this.transitionAnimationFrameId !== null) {
+            cancelAnimationFrame(this.transitionAnimationFrameId);
+            this.transitionAnimationFrameId = null;
+        }
         for (const child of this.treeContainer.removeChildren()) {
             child.destroy({ children: true });
         }
@@ -223,10 +248,118 @@ export class TreeRenderer {
 
         this.renderConnections(this.layout, connectionNodeIds);
         if (this.currentLOD === 1) {
-            this.renderBatchedLOD1Nodes(nodes);
+            const transitioningNodes = nodes.filter(node => this.transitioningNodeIds?.has(node.id));
+            const staticNodes = nodes.filter(node => !this.transitioningNodeIds?.has(node.id));
+            this.renderBatchedLOD1Nodes(staticNodes);
+            for (const node of transitioningNodes) this.renderNode(node);
         } else {
             for (const node of nodes) this.renderNode(node);
         }
+    }
+
+    private animateFoldTransition(
+        enteringNodeIds: Set<string>,
+        outgoingNodes: TreeNode[],
+        previousLayout: TreeLayout | null
+    ): void {
+        if (
+            !this.treeContainer
+            || enteringNodeIds.size === 0 && outgoingNodes.length === 0
+            || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ) return;
+
+        const animations: Array<{
+            container: Container;
+            startX: number;
+            startY: number;
+            endX: number;
+            endY: number;
+            startAlpha: number;
+            endAlpha: number;
+        }> = [];
+        const enteringNodes = new Set(enteringNodeIds);
+
+        for (const nodeId of enteringNodeIds) {
+            const node = this.layout?.nodes.get(nodeId);
+            const container = this.nodeSprites.get(nodeId);
+            if (!node || !container) continue;
+
+            const origin = this.getTransitionOrigin(node, this.layout!);
+            container.position.set(origin.x, origin.y);
+            container.alpha = 0;
+            animations.push({
+                container,
+                startX: origin.x,
+                startY: origin.y,
+                endX: node.position.x,
+                endY: node.position.y,
+                startAlpha: 0,
+                endAlpha: 1
+            });
+        }
+
+        for (const node of outgoingNodes) {
+            if (!previousLayout) continue;
+            const container = this.renderNode(node, false);
+            if (!container) continue;
+
+            const origin = this.getTransitionOrigin(node, previousLayout);
+            animations.push({
+                container,
+                startX: node.position.x,
+                startY: node.position.y,
+                endX: origin.x,
+                endY: origin.y,
+                startAlpha: 1,
+                endAlpha: 0
+            });
+        }
+
+        if (animations.length === 0) return;
+
+        const startTime = performance.now();
+        const animate = (currentTime: number) => {
+            const progress = Math.min((currentTime - startTime) / FOLD_TRANSITION_DURATION, 1);
+            const easedProgress = 1 - Math.pow(1 - progress, 3);
+
+            for (const animation of animations) {
+                animation.container.position.set(
+                    animation.startX + (animation.endX - animation.startX) * easedProgress,
+                    animation.startY + (animation.endY - animation.startY) * easedProgress
+                );
+                animation.container.alpha = animation.startAlpha
+                    + (animation.endAlpha - animation.startAlpha) * easedProgress;
+            }
+
+            if (progress < 1) {
+                this.transitionAnimationFrameId = requestAnimationFrame(animate);
+                return;
+            }
+
+            for (const node of outgoingNodes) {
+                const container = this.nodeSprites.get(node.id);
+                if (!container || enteringNodes.has(node.id)) continue;
+                this.nodeSprites.delete(node.id);
+                this.photoContainers.delete(node.id);
+                this.treeContainer?.removeChild(container);
+                container.destroy({ children: true });
+            }
+            this.transitionAnimationFrameId = null;
+        };
+
+        this.transitionAnimationFrameId = requestAnimationFrame(animate);
+    }
+
+    private getTransitionOrigin(node: TreeNode, layout: TreeLayout): { x: number; y: number } {
+        const parent = node.parentIds
+            .map(id => layout.nodes.get(id))
+            .find(candidate => candidate?.isVisible);
+        if (!parent) return node.position;
+
+        return {
+            x: parent.position.x + (parent.width - node.width) / 2,
+            y: parent.position.y + (parent.height - node.height) / 2
+        };
     }
 
     private isViewportCovered(viewport: Viewport): boolean {
@@ -459,13 +592,13 @@ export class TreeRenderer {
         }
     }
 
-    private renderNode(node: TreeNode): void {
-        if (!this.treeContainer) return;
+    private renderNode(node: TreeNode, interactive = true): Container | null {
+        if (!this.treeContainer) return null;
 
         const container = new Container();
         container.position.set(node.position.x, node.position.y);
-        container.eventMode = 'static';
-        container.cursor = 'pointer';
+        container.eventMode = interactive ? 'static' : 'none';
+        if (interactive) container.cursor = 'pointer';
 
         // Render based on current LOD
         switch (this.currentLOD) {
@@ -481,13 +614,16 @@ export class TreeRenderer {
                 break;
         }
 
-        container.on('pointerdown', (event: FederatedPointerEvent) => {
-            event.stopPropagation();
-            this.options.onNodeClick?.(node.id);
-        });
+        if (interactive) {
+            container.on('pointerdown', (event: FederatedPointerEvent) => {
+                event.stopPropagation();
+                this.options.onNodeClick?.(node.id);
+            });
+        }
 
         this.treeContainer.addChild(container);
         this.nodeSprites.set(node.id, container);
+        return container;
     }
 
     private renderBatchedLOD1Nodes(nodes: TreeNode[]): void {
@@ -905,6 +1041,11 @@ export class TreeRenderer {
     }
 
     destroy(): void {
+        if (this.transitionAnimationFrameId !== null) {
+            cancelAnimationFrame(this.transitionAnimationFrameId);
+            this.transitionAnimationFrameId = null;
+        }
+
         // Clean up photo textures
         for (const texture of this.photoTextures.values()) {
             texture.destroy();

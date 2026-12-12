@@ -1449,6 +1449,241 @@ export function calculateLayout(
     return { nodes, bounds, layers, connections, familyNodes };
 }
 
+export function stabilizeLayout(previousLayout: TreeLayout, nextLayout: TreeLayout): TreeLayout {
+    const previousVisibleByLayer = new Map<number, TreeNode[]>();
+    const newlyVisibleByLayer = new Map<number, TreeNode[]>();
+    const originalVisibleNodes = Array.from(nextLayout.nodes.values()).filter(node => node.isVisible);
+    if (originalVisibleNodes.length === 0) return nextLayout;
+
+    const originalMinX = Math.min(...originalVisibleNodes.map(node => node.position.x));
+    const originalMaxX = Math.max(...originalVisibleNodes.map(node => node.position.x + node.width));
+    const originalMinY = Math.min(...originalVisibleNodes.map(node => node.position.y));
+    const originalMaxY = Math.max(...originalVisibleNodes.map(node => node.position.y + node.height));
+    const leftPadding = nextLayout.bounds.minX - originalMinX;
+    const rightPadding = nextLayout.bounds.maxX - originalMaxX;
+    const topPadding = nextLayout.bounds.minY - originalMinY;
+    const bottomPadding = nextLayout.bounds.maxY - originalMaxY;
+
+    for (const node of previousLayout.nodes.values()) {
+        if (!node.isVisible) continue;
+        const layer = previousVisibleByLayer.get(node.layer) ?? [];
+        layer.push(node);
+        previousVisibleByLayer.set(node.layer, layer);
+    }
+
+    for (const node of nextLayout.nodes.values()) {
+        if (!node.isVisible) continue;
+
+        const previousNode = previousLayout.nodes.get(node.id);
+        if (previousNode?.isVisible) {
+            node.position = { ...previousNode.position };
+            node.layer = previousNode.layer;
+            continue;
+        }
+
+        const layer = newlyVisibleByLayer.get(node.layer) ?? [];
+        layer.push(node);
+        newlyVisibleByLayer.set(node.layer, layer);
+    }
+
+    const newlyVisibleIds = new Set(
+        Array.from(newlyVisibleByLayer.values()).flatMap(nodes => nodes.map(node => node.id))
+    );
+    const shiftNewSubtree = (rootIds: string[], offset: number): void => {
+        const stack = [...rootIds];
+        const shifted = new Set<string>();
+        while (stack.length > 0) {
+            const nodeId = stack.pop()!;
+            if (shifted.has(nodeId) || !newlyVisibleIds.has(nodeId)) continue;
+            shifted.add(nodeId);
+
+            const node = nextLayout.nodes.get(nodeId);
+            if (!node?.isVisible) continue;
+            node.position = { ...node.position, x: node.position.x + offset };
+            stack.push(...node.spouseIds, ...node.childIds);
+        }
+    };
+
+    for (const familyNode of [...nextLayout.familyNodes.values()].sort((a, b) => a.layer - b.layer)) {
+        const children = familyNode.childIds
+            .map(id => nextLayout.nodes.get(id))
+            .filter((node): node is TreeNode => !!node && node.isVisible);
+        if (children.length === 0 || !children.every(node => newlyVisibleIds.has(node.id))) continue;
+
+        const parents = familyNode.parentIds
+            .map(id => nextLayout.nodes.get(id))
+            .filter((node): node is TreeNode => !!node && node.isVisible);
+        if (parents.length === 0) continue;
+
+        const parentCenter = parents.reduce((sum, node) => sum + node.position.x + node.width / 2, 0) / parents.length;
+        const childCenter = children.reduce((sum, node) => sum + node.position.x + node.width / 2, 0) / children.length;
+        shiftNewSubtree(familyNode.childIds, parentCenter - childCenter);
+    }
+
+    const getFamilyGroupKey = (node: TreeNode): string => {
+        const parentIds = [...node.parentIds].sort();
+        return `${node.layer}:${parentIds.length > 0 ? parentIds.join('|') : node.id}`;
+    };
+    const newNodesByFamily = new Map<string, TreeNode[]>();
+    for (const nodes of newlyVisibleByLayer.values()) {
+        for (const node of nodes) {
+            const key = getFamilyGroupKey(node);
+            const family = newNodesByFamily.get(key) ?? [];
+            family.push(node);
+            newNodesByFamily.set(key, family);
+        }
+    }
+
+    const stableNodesByLayer = new Map<number, TreeNode[]>();
+    const stableNodesByFamily = new Map<string, TreeNode[]>();
+    for (const previousNodes of previousVisibleByLayer.values()) {
+        for (const previousNode of previousNodes) {
+            const node = nextLayout.nodes.get(previousNode.id);
+            if (!node?.isVisible) continue;
+
+            const layer = stableNodesByLayer.get(node.layer) ?? [];
+            layer.push(node);
+            stableNodesByLayer.set(node.layer, layer);
+            const key = getFamilyGroupKey(previousNode);
+            const family = stableNodesByFamily.get(key) ?? [];
+            family.push(node);
+            stableNodesByFamily.set(key, family);
+        }
+    }
+
+    const familyRoots = new Map<string, string[]>();
+    for (const previousNodes of previousVisibleByLayer.values()) {
+        for (const node of previousNodes) {
+            const key = getFamilyGroupKey(node);
+            const roots = familyRoots.get(key) ?? [];
+            roots.push(node.id);
+            familyRoots.set(key, roots);
+        }
+    }
+
+    const gap = 1;
+    for (let iteration = 0; iteration < 32; iteration++) {
+        const familyShifts = new Map<string, { direction: 1 | -1; distance: number }>();
+        for (const [layerId, incomingNodes] of newlyVisibleByLayer) {
+            const stableNodes = stableNodesByLayer.get(layerId);
+            if (!stableNodes?.length) continue;
+
+            const fixed = [...stableNodes].sort((a, b) => a.position.x - b.position.x);
+            const moving = [...incomingNodes].sort((a, b) => a.position.x - b.position.x);
+            let fixedIndex = 0;
+            let movingIndex = 0;
+
+            while (fixedIndex < fixed.length && movingIndex < moving.length) {
+                const fixedNode = fixed[fixedIndex];
+                const movingNode = moving[movingIndex];
+                const fixedRight = fixedNode.position.x + fixedNode.width;
+                const movingRight = movingNode.position.x + movingNode.width;
+
+                if (movingNode.position.x < fixedRight && movingRight > fixedNode.position.x) {
+                    const groupKey = getFamilyGroupKey(fixedNode);
+                    const movingFamily = newNodesByFamily.get(getFamilyGroupKey(movingNode));
+                    const fixedFamily = stableNodesByFamily.get(groupKey);
+                    if (familyRoots.has(groupKey) && movingFamily?.length && fixedFamily?.length) {
+                        const movingCenter = movingFamily.reduce(
+                            (sum, node) => sum + node.position.x + node.width / 2,
+                            0
+                        ) / movingFamily.length;
+                        const fixedCenter = fixedFamily.reduce(
+                            (sum, node) => sum + node.position.x + node.width / 2,
+                            0
+                        ) / fixedFamily.length;
+                        const direction: 1 | -1 = movingCenter < fixedCenter ? 1 : -1;
+                        const movingLeft = Math.min(...movingFamily.map(node => node.position.x));
+                        const movingRight = Math.max(...movingFamily.map(node => node.position.x + node.width));
+                        const fixedLeft = Math.min(...fixedFamily.map(node => node.position.x));
+                        const fixedGroupRight = Math.max(...fixedFamily.map(node => node.position.x + node.width));
+                        const distance = direction > 0
+                            ? movingRight + gap - fixedLeft
+                            : fixedGroupRight + gap - movingLeft;
+                        const existingShift = familyShifts.get(groupKey);
+                        if (!existingShift || existingShift.direction !== direction && distance < existingShift.distance) {
+                            familyShifts.set(groupKey, {
+                                direction,
+                                distance
+                            });
+                        } else if (existingShift.direction === direction) {
+                            familyShifts.set(groupKey, {
+                                direction,
+                                distance: Math.max(existingShift.distance, distance)
+                            });
+                        }
+                    }
+                }
+
+                if (fixedRight <= movingRight) fixedIndex++;
+                if (movingRight <= fixedRight) movingIndex++;
+            }
+        }
+
+        if (familyShifts.size === 0) break;
+
+        for (const [groupKey, shift] of familyShifts) {
+            const stack = [...(familyRoots.get(groupKey) ?? [])];
+            const shifted = new Set<string>();
+            while (stack.length > 0) {
+                const nodeId = stack.pop()!;
+                if (shifted.has(nodeId)) continue;
+                shifted.add(nodeId);
+
+                const previousNode = previousLayout.nodes.get(nodeId);
+                const node = nextLayout.nodes.get(nodeId);
+                if (!previousNode?.isVisible || !node?.isVisible) continue;
+
+                node.position = {
+                    ...node.position,
+                    x: node.position.x + shift.direction * shift.distance
+                };
+                stack.push(...previousNode.spouseIds, ...previousNode.childIds);
+            }
+        }
+    }
+
+    for (const familyNode of nextLayout.familyNodes.values()) {
+        const children = familyNode.childIds
+            .map(id => nextLayout.nodes.get(id))
+            .filter((node): node is TreeNode => !!node && node.isVisible);
+        const parents = familyNode.parentIds
+            .map(id => nextLayout.nodes.get(id))
+            .filter((node): node is TreeNode => !!node && node.isVisible);
+        const anchors = children.length > 0 ? children : parents;
+        if (anchors.length > 0) {
+            familyNode.position = {
+                ...familyNode.position,
+                x: anchors.reduce((sum, node) => sum + node.position.x + node.width / 2, 0) / anchors.length
+            };
+        }
+    }
+
+    const visibleNodes = Array.from(nextLayout.nodes.values()).filter(node => node.isVisible);
+    const minX = Math.min(...visibleNodes.map(node => node.position.x));
+    const maxX = Math.max(...visibleNodes.map(node => node.position.x + node.width));
+    const minY = Math.min(...visibleNodes.map(node => node.position.y));
+    const maxY = Math.max(...visibleNodes.map(node => node.position.y + node.height));
+    nextLayout.bounds = {
+        minX: minX + leftPadding,
+        maxX: maxX + rightPadding,
+        minY: minY + topPadding,
+        maxY: maxY + bottomPadding,
+        width: maxX - minX + leftPadding + rightPadding,
+        height: maxY - minY + topPadding + bottomPadding
+    };
+
+    const layers = new Map<number, TreeNode[]>();
+    for (const node of visibleNodes) {
+        const layer = layers.get(node.layer) ?? [];
+        layer.push(node);
+        layers.set(node.layer, layer);
+    }
+    nextLayout.layers = layers;
+
+    return nextLayout;
+}
+
 export function createTreeOverviewLayout(layout: TreeLayout): TreeLayout {
     const overviewWidth = 12_000;
     const overviewHeight = 6_000;
